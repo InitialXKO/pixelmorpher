@@ -466,6 +466,36 @@ function buildBuiltinEntries(): LibraryEntry[] {
     leaf('dyn-lag-stiff', '紧跟垂随', '追随', {
       followEnabled: true, followDelaySec: 0.05, followAmount: 0.9, followRotate: true, emitEnabled: false,
     }),
+    // 弹簧叶子（PixelBreath 引入）：与追随同族——追随是定延迟的位姿
+    // 差，弹簧是阻尼弹簧追赶源位姿的稳态输出（有过冲/余震）。源部
+    // 件需挂载后在实例上手选（springSource 留空）。
+    leaf('dyn-spring-hair', '弹簧垂摆·柔发', '追随', {
+      springEnabled: true, springSoft: 0.55, springDamp: -1, springAmount: 1, springRotate: true, emitEnabled: false,
+    }),
+    leaf('dyn-spring-skirt', '弹簧垂摆·裙摆', '追随', {
+      springEnabled: true, springSoft: 0.78, springDamp: -1, springAmount: 1, springRotate: true, emitEnabled: false,
+    }),
+    leaf('dyn-spring-ahoge', '弹簧弹跳·呆毛', '追随', {
+      springEnabled: true, springSoft: 0.3, springDamp: 0.18, springAmount: 0.9, springRotate: true, emitEnabled: false,
+    }),
+    leaf('dyn-spring-charm', '弹簧轻晃·垂饰', '追随', {
+      springEnabled: true, springSoft: 0.45, springDamp: -1, springAmount: 0.8, springRotate: true, emitEnabled: false,
+    }),
+    // 眨眼叶子（PixelBreath 引入）：眼睛选区需挂载后在实例上手选
+    // （取色缺省对准白色眼白、容差 0.35 连虹膜一起选；选区不对就
+    // 改取色或手标）。只在编辑器生效。
+    leaf('dyn-blink-normal', '眨眼·普通', '本体', {
+      blinkEnabled: true, blinkPeriodSec: 3.8, blinkCloseSec: 0.24, blinkStyle: 'normal',
+      blinkGlanceEnabled: true, blinkGlanceSec: 2.4, blinkPick: '#ffffff', blinkTolerance: 0.35, emitEnabled: false,
+    }),
+    leaf('dyn-blink-sleepy', '眨眼·困倦', '本体', {
+      blinkEnabled: true, blinkPeriodSec: 4.6, blinkCloseSec: 0.5, blinkStyle: 'sleepy',
+      blinkGlanceEnabled: false, blinkPick: '#ffffff', blinkTolerance: 0.35, emitEnabled: false,
+    }),
+    leaf('dyn-blink-double', '眨眼·连眨', '本体', {
+      blinkEnabled: true, blinkPeriodSec: 5.2, blinkCloseSec: 0.22, blinkStyle: 'double',
+      blinkGlanceEnabled: true, blinkGlanceSec: 2.4, blinkPick: '#ffffff', blinkTolerance: 0.35, emitEnabled: false,
+    }),
     // 置换叶子（D2）：置换段属形变段的键集，与压拉键同段共存
     leaf('dyn-disp-heat', '热浪升腾', '形变', {
       displaceEnabled: true, displaceAmp: 3, displaceFreq: 0.14, displaceDeg: 270,

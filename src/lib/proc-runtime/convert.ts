@@ -32,7 +32,7 @@ import { rgbaToHexOrNull } from '../engine/utils';
 import { modifiersToBlueprint } from '../blueprint/migrate';
 import { pluginManager } from '../plugin-manager';
 import type { BlueprintGraph, BlueprintInput, BlueprintNode } from '../blueprint/ir';
-import { followAnchoredDeltaAt, glowField, glowMaskCells, glowFollowTargetOf, packBytesBase64, resolveDynamicPatterns, type DynamicPatternParams, type DynamicPatternInstance } from '../dynamic-patterns';
+import { followAnchoredDeltaAt, springSteadyPoses, glowField, glowMaskCells, glowFollowTargetOf, packBytesBase64, resolveDynamicPatterns, type DynamicPatternParams, type DynamicPatternInstance } from '../dynamic-patterns';
 import { BUILTIN_ENTRIES, libraryIndexOf, surfaceLibEntriesOf } from '../library-entries';
 import { expandDynamicEntry } from '../dynamic-expand';
 import { createDefaultParametricAppearance } from './surfaces';
@@ -656,6 +656,9 @@ function dynFor(
       const ex = expandDynamicEntry(dynLib, ref.id, ref.version, x.instance.overrides);
       if (ex.params) params = ex.params;
       else warnings?.push(`模式库：动态实例（效果位 ${x.instance.slot}）引用 ${ref.id}@${ref.version} 展开失败，沿用快照——${ex.errors.join('；')}`);
+    }
+    if (params.blinkEnabled) {
+      warnings?.push(`眨眼段：动态实例（效果位 ${x.instance.slot}）的眨眼只在编辑器生效，未进包`);
     }
     return {
       id: x.instance.id, slot: x.instance.slot, params,
@@ -2759,12 +2762,16 @@ export function convertCharacterToRuntimePackage(
         // 入还会让未烘点名把已烘帧误报未烘。
         pushCorrCarrier(fullSpriteFrames, fullCorrSink, totalFrames / frameRate, full.mask);
       }
-      // ---- 追随段：锚定增量曲线烘焙（甲：摆角 + 沿轴缩放） ----
+      // ---- 追随段 / 弹簧段：锚定增量曲线烘焙（甲：摆角 + 沿轴缩放） ----
       // 连接点锚死：源部件轨道样本的平移增量不再整件平移跟随者，
       // 而是按「跟随者自己的主轴方向 × 臂长」逐件换算成摆角 da 与
       // 沿轴缩放 ds（followAnchoredDeltaAt，与编辑器实时落点同一
       // 公式、同一尖端落点）。曲线因此逐跟随者一份（缓存键含跟随
       // 者与臂长），不再同源同参共享。源静止时仍不产曲线。
+      // 弹簧段同开时接管：滞后位姿不取 delay 前的样本，而取循环
+      // 稳态弹簧表（springSteadyPoses，周期 = totalFrames，与编辑
+      // 器同一求解器、同样本必同表）；运行时模板无须改动，照旧
+      // 消费 followCurve。
       {
         const bags: { inst: RuntimeDynamicInstance; slotKey: string }[] = [];
         for (const p of parts) for (const d of p.dynamic ?? []) bags.push({ inst: d, slotKey: p.key });
@@ -2777,16 +2784,20 @@ export function convertCharacterToRuntimePackage(
         const curveCache = new Map<string, RuntimeDynamicInstance['followCurve']>();
         for (const { inst, slotKey } of bags) {
           const fp = inst.params;
-          if (!fp.followEnabled) continue;
-          if (!fp.followSource) {
-            warnings.push(`追随：部件 ${slotKey} 的动态实例已启用追随但未选源部件，未烘焙`);
+          const springOn = !!(fp.springEnabled && fp.springSource);
+          if (!springOn && !fp.followEnabled) continue;
+          const srcKey = springOn ? fp.springSource : fp.followSource;
+          if (!srcKey) {
+            warnings.push(springOn
+              ? `弹簧：部件 ${slotKey} 的动态实例已启用弹簧但未选源部件，未烘焙`
+              : `追随：部件 ${slotKey} 的动态实例已启用追随但未选源部件，未烘焙`);
             continue;
           }
           const srcNode = Object.values(character.nodes).find(
-            (n) => (n.slot?.slotKey ?? n.id) === fp.followSource);
+            (n) => (n.slot?.slotKey ?? n.id) === srcKey);
           const srcSamples = srcNode ? fullSamples.samples.get(srcNode.id) : undefined;
           if (!srcSamples) {
-            warnings.push(`追随：部件 ${slotKey} 的源部件「${fp.followSource}」不存在，未烘焙`);
+            warnings.push(`追随/弹簧：部件 ${slotKey} 的源部件「${srcKey}」不存在，未烘焙`);
             continue;
           }
           // 跟随者自身样本（算主轴方向）与臂长（精灵件取代表图高 −
@@ -2802,18 +2813,27 @@ export function convertCharacterToRuntimePackage(
             reach = Math.max(0, folPart.base.size[1] / 2 + folPart.base.pivot[1]);
           }
           const delayFrames = Math.round(fp.followDelaySec * frameRate);
-          const cacheKey = `${fp.followSource}|${delayFrames}|${fp.followAmount}|${fp.followRotate}|${slotKey}|${Math.round(reach * 10)}`;
+          const cacheKey = springOn
+            ? `spring|${srcKey}|${fp.springSoft}|${fp.springDamp}|${fp.springAmount}|${fp.springRotate}|${slotKey}|${Math.round(reach * 10)}`
+            : `${srcKey}|${delayFrames}|${fp.followAmount}|${fp.followRotate}|${slotKey}|${Math.round(reach * 10)}`;
           let curve = curveCache.get(cacheKey);
           if (curve === undefined) {
+            const springTable = springOn
+              ? springSteadyPoses(srcSamples.slice(0, Math.max(1, totalFrames)), frameRate, fp.springSoft, fp.springDamp)
+              : undefined;
+            const amount = springOn ? fp.springAmount : fp.followAmount;
+            const rotate = springOn ? fp.springRotate : fp.followRotate;
             const daPts: [number, number][] = [], dsPts: [number, number][] = [];
             for (let f = 0; f <= totalFrames; f++) {
               const cur = srcSamples[f];
-              const lag = srcSamples[Math.max(0, f - delayFrames)];
+              const lag = springTable
+                ? springTable[f % springTable.length]
+                : srcSamples[Math.max(0, f - delayFrames)];
               if (!cur || !lag) continue;
               // 采样空间主轴：a 为跟随者自身样本角（x 同画布、y 取反、
               // a = −画布角），u = (sin a, −cos a)
               const fa = folSamples?.[f]?.a ?? 0;
-              const d = followAnchoredDeltaAt(cur, lag, fp.followAmount, fp.followRotate, Math.sin(fa), -Math.cos(fa), reach);
+              const d = followAnchoredDeltaAt(cur, lag, amount, rotate, Math.sin(fa), -Math.cos(fa), reach);
               daPts.push([f / totalFrames, d.da]);
               dsPts.push([f / totalFrames, d.ds]);
             }

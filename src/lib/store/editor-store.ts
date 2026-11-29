@@ -117,6 +117,12 @@ interface EditorStore extends EditorState {
   setPreviewQuality: (quality: 'low' | 'medium' | 'high') => void;
   magicWandTolerance: number;
   setMagicWandTolerance: (tolerance: number) => void;
+  /** 魔棒模式：classic = RGB 容差漫水；smart = 智能魔棒（色阶选区，smart-wand.ts） */
+  magicWandMode: 'classic' | 'smart';
+  setMagicWandMode: (mode: 'classic' | 'smart') => void;
+  /** 智能魔棒范围 1..5（色阶合并程度；1 = 精确同色） */
+  magicWandRange: number;
+  setMagicWandRange: (range: number) => void;
   landmarkTarget: 'leftEye' | 'rightEye' | 'nose' | 'mouth';
   setLandmarkTarget: (target: 'leftEye' | 'rightEye' | 'nose' | 'mouth') => void;
   // 精灵标记工具（sprite-marks）：状态字段在 EditorState（types.ts），此处只声明动作
@@ -282,6 +288,8 @@ const defaultEditor: EditorState = {
   effectCoordinateMode: 'follow_part',
   previewQuality: 'high' as const,
   magicWandTolerance: 32,
+  magicWandMode: 'classic' as const,
+  magicWandRange: 3,
   landmarkTarget: 'leftEye' as const,
   markToolMode: 'point' as const,
   selectedMarkId: null,
@@ -399,6 +407,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setProcPreviewDock: (dock) => set({ procPreviewDock: dock }),
   toggleProcedural: () => set((s) => ({ showProcedural: !s.showProcedural })),
   setMagicWandTolerance: (tolerance) => set({ magicWandTolerance: tolerance }),
+  setMagicWandMode: (mode) => set({ magicWandMode: mode }),
+  setMagicWandRange: (range) => set({ magicWandRange: Math.max(1, Math.min(5, Math.round(range))) }),
   setLandmarkTarget: (target) => set({ landmarkTarget: target }),
   setMarkToolMode: (mode) => set({ markToolMode: mode }),
   setSelectedMarkId: (id) => set({ selectedMarkId: id }),

@@ -1693,6 +1693,10 @@ export interface EditorState {
   effectCoordinateMode: CoordinateMode;
   // Selection tools
   magicWandTolerance: number;
+  /** 魔棒模式：classic = RGB 容差漫水；smart = 智能魔棒（色阶选区） */
+  magicWandMode: 'classic' | 'smart';
+  /** 智能魔棒范围 1..5（色阶合并程度；1 = 精确同色） */
+  magicWandRange: number;
   // Landmark annotation (face-turn)
   landmarkTarget: 'leftEye' | 'rightEye' | 'nose' | 'mouth';
   // 精灵标记工具状态（sprite-marks）

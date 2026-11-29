@@ -25,8 +25,9 @@ import {
   type DynamicPatternParams,
 } from '../src/lib/dynamic-patterns';
 import { extractContour, simulateDynamicParticles } from '../src/lib/dynamic-pattern-sim';
-import { followDeltaAt, followAnchoredDeltaAt } from '../src/lib/dynamic-patterns';
+import { followDeltaAt, followAnchoredDeltaAt, springSteadyPoses, springPhysParams } from '../src/lib/dynamic-patterns';
 import { createDynamicRuntime } from '../src/lib/proc-runtime/dynamic-src';
+import { convertCharacterToRuntimePackage } from '../src/lib/proc-runtime/convert';
 import { subToPx } from '../src/lib/unified-types';
 
 let pass = 0;
@@ -267,6 +268,99 @@ function instructionFor(ch: Character, frame: number) {
     near((on!.angle ?? 0) - (off!.angle ?? 0), 45, 0.5));
   const sRatio = (on!.stretch ?? 1) / (off!.stretch ?? 1);
   check(`D7 第 6 帧锚定 stretch 比值 = √2（实测 ${sRatio.toFixed(3)}）`, near(sRatio, Math.SQRT2, 0.02));
+}
+
+// ---- D8：弹簧段（PixelBreath 引入：循环稳态预解 + 双侧消费） ----
+{
+  const p0 = springPhysParams(0, -1);
+  check('D8 物理映射 soft=0 → f0=3.2、ζ=0.70', near(p0.f0, 3.2, 1e-9) && near(p0.zeta, 0.7, 1e-9));
+  const p1 = springPhysParams(1, -1);
+  check('D8 物理映射 soft=1 → f0≈0.70、ζ=0.25', near(p1.f0, 0.6998, 0.001) && near(p1.zeta, 0.25, 1e-9));
+  check('D8 阻尼显式值优先', springPhysParams(0.5, 0.1).zeta === 0.1);
+  const stat = Array.from({ length: 24 }, () => ({ a: 0.3, x: 5, y: -2 }));
+  const statOut = springSteadyPoses(stat, 12, 0.55, -1);
+  check('D8 静止源 → 弹簧恒等跟随（增量为零）',
+    statOut.every((p) => near(p.x, 5, 1e-9) && near(p.y, -2, 1e-9) && near(p.a, 0.3, 1e-9)));
+  // 谐振过冲：soft 取 f0=1Hz（soft = ln3.2/1.52、ζ≈0.356），驱动同频正弦
+  const softR = Math.log(3.2) / 1.52;
+  const sine = Array.from({ length: 120 }, (_, i) => ({
+    a: 0, x: 10 * Math.sin((2 * Math.PI * i) / 60), y: 0,
+  }));
+  const res1 = springSteadyPoses(sine, 60, softR, -1);
+  const res2 = springSteadyPoses(sine, 60, softR, -1);
+  check('D8 求解确定性（两次同结果）', JSON.stringify(res1) === JSON.stringify(res2));
+  const ampOut = Math.max(...res1.map((p) => Math.abs(p.x)));
+  check(`D8 谐振过冲（输出幅值 ${ampOut.toFixed(2)} > 输入 10×1.25）`, ampOut > 12.5);
+  check('D8 稳态回绕连续（末帧与首帧相邻差 < 幅值 20%）',
+    Math.abs(res1[0]!.x - res1[res1.length - 1]!.x) < ampOut * 0.2);
+  // 相位滞后：慢驱动下输出峰值帧晚于输入峰值帧
+  const slow = Array.from({ length: 240 }, (_, i) => ({
+    a: 0, x: 10 * Math.sin((2 * Math.PI * i) / 240), y: 0,
+  }));
+  const slowOut = springSteadyPoses(slow, 60, 0.8, -1);
+  const peakIn = slow.findIndex((p) => p.x === Math.max(...slow.map((q) => q.x)));
+  const peakOut = slowOut.findIndex((p) => p.x === Math.max(...slowOut.map((q) => q.x)));
+  check(`D8 相位滞后（输入峰 ${peakIn} < 输出峰 ${peakOut}）`, peakOut > peakIn);
+}
+{
+  // 编辑器消费路径（与 D7 同构）：源 S 的 x 轨斜坡，跟随者 N 挂弹簧。
+  // 斜坡输入下弹簧输出滞后于源 → 锚定增量非零（角度变、连接点不动）；
+  // 源静止时弹簧恒等、增量为零；弹簧与定延迟追随产出不同角度。
+  const buildSpringChar = (mode: 'spring' | 'follow' | 'off' | 'springStatic'): Character => {
+    const ch = createDefaultCharacter('cs8', '弹簧测试');
+    const root = ch.nodes[ch.rootNodeId]!;
+    const mk = (id: string, slotKey: string, parent: string) => {
+      const n = createDefaultNode(id, id);
+      (n as unknown as { parentId: string }).parentId = parent;
+      const piece = createDefaultCostumePiece(slotKey);
+      piece.sprites[6 as DirectionIndex] = spriteB;
+      n.slot = piece;
+      ch.nodes[id] = n;
+      return { n, piece };
+    };
+    const src = mk('S', 'slotS', ch.rootNodeId);
+    if (mode !== 'springStatic') {
+      src.n.tracks = {
+        x: { interpolation: 'linear', keyframes: [{ frame: 0, value: 0 }, { frame: 12, value: 192 }] },
+      } as never;
+    }
+    const fol = mk('N', 'slotN', ch.rootNodeId);
+    fol.n.dynamicPatterns = [inst('身体', mode === 'follow'
+      ? { emitEnabled: false, followEnabled: true, followSource: 'slotS', followDelaySec: 0.3, followAmount: 1, followRotate: true }
+      : { emitEnabled: false, springEnabled: mode !== 'off', springSource: 'slotS', springSoft: 0.55, springDamp: -1, springAmount: 1, springRotate: true })];
+    root.children.push('S', 'N');
+    ch.costumeSets = [{
+      id: 'cs', name: '默认',
+      pieces: { slotS: src.piece, slotN: fol.piece },
+    } as unknown as Character['costumeSets'][number]];
+    ch.activeCostumeSetId = 'cs';
+    ch.nodes[ch.rootNodeId]!.transform.variantIndex = 6;
+    return ch;
+  };
+  const planAt = (ch: Character) => generateRenderPlan(ch, 6, 200, 200, undefined, 10)
+    .sortedInstructions.find((i) => i.nodeId === 'N');
+  const on = planAt(buildSpringChar('spring'));
+  const off = planAt(buildSpringChar('off'));
+  const fol = planAt(buildSpringChar('follow'));
+  const statik = planAt(buildSpringChar('springStatic'));
+  check('D8 弹簧指令存在（开/关/追随/静止）', !!on && !!off && !!fol && !!statik);
+  const dAng = (on!.angle ?? 0) - (off!.angle ?? 0);
+  check(`D8 第 6 帧弹簧锚定 Δangle 非零（实测 ${dAng.toFixed(2)}°）`, Math.abs(dAng) > 1);
+  const dX = subToPx(on!.worldX) - subToPx(off!.worldX);
+  const dY = subToPx(on!.worldY) - subToPx(off!.worldY);
+  check('D8 弹簧锚定 Δx=Δy=0（连接点不动）', near(dX, 0, 0.05) && near(dY, 0, 0.05));
+  check(`D8 弹簧 ≠ 定延迟追随（角度差 ${Math.abs(dAng - ((fol!.angle ?? 0) - (off!.angle ?? 0))).toFixed(2)}°）`,
+    Math.abs(dAng - ((fol!.angle ?? 0) - (off!.angle ?? 0))) > 0.5);
+  check('D8 源静止时弹簧零增量', near((statik!.angle ?? 0) - (off!.angle ?? 0), 0, 0.01));
+  // convert 消费路径：弹簧烘成 followCurve（运行时模板不改）；静止源不产曲线
+  const pkg = convertCharacterToRuntimePackage(buildSpringChar('spring'), undefined, { frameRate: 10, totalFrames: 12 });
+  const part = pkg.parts.find((p) => p.key === 'slotN');
+  const curve = part?.dynamic?.[0]?.followCurve;
+  check('D8 convert 烘出弹簧 followCurve（da 非零）',
+    !!curve?.da && curve.da.some(([, v]) => Math.abs(v) > 0.01));
+  const pkgStatic = convertCharacterToRuntimePackage(buildSpringChar('springStatic'), undefined, { frameRate: 10, totalFrames: 12 });
+  const curveStatic = pkgStatic.parts.find((p) => p.key === 'slotN')?.dynamic?.[0]?.followCurve;
+  check('D8 convert 静止源不产曲线', curveStatic === undefined);
 }
 
 console.log(`verify-dynamic-patterns: ${pass} passed, ${fail} failed`);
