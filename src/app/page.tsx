@@ -12,6 +12,7 @@ import ProceduralPanel from '@/components/pixel-editor/ProceduralPanel';
 import ScriptPanel from '@/components/pixel-editor/ScriptPanel';
 import PluginPanel from '@/components/pixel-editor/PluginPanel';
 import CanvasModifierPanel from '@/components/pixel-editor/CanvasModifierPanel';
+import SingleImageAnimPanel from '@/components/pixel-editor/SingleImageAnimPanel';
 import AnimationClipPanel from '@/components/pixel-editor/AnimationClipPanel';
 import GlobalModifierPanel from '@/components/pixel-editor/GlobalModifierPanel';
 import ProjectHomeScreen from '@/components/pixel-editor/ProjectHomeScreen';
@@ -33,7 +34,7 @@ import {
 } from '@/lib/autosave-opfs';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import SidePanelTabs from '@/components/pixel-editor/shared/SidePanelTabs';
-import { Pencil, ChevronDown, ChevronUp, Film, Users, PenLine, Layers, Route, Globe, Zap } from 'lucide-react';
+import { Pencil, ChevronDown, ChevronUp, Film, Users, PenLine, Layers, Route, Globe, Zap, Wind } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -367,6 +368,12 @@ export default function Home() {
                         label: 'DCC管线',
                         icon: <Zap className="size-4" />,
                         content: <DccPipelinePanel />,
+                      },
+                      {
+                        id: 'singleAnim',
+                        label: '单图动画',
+                        icon: <Wind className="size-4" />,
+                        content: <SingleImageAnimPanel />,
                       },
                     ]}
                   />

@@ -211,6 +211,9 @@ export interface MechaHeadOverrides {
   intakeDepth?: [number, number];
   intakeShare?: [number, number];
   w?: number; h?: number; tilt?: number;
+  /** 头座锚点覆盖（规格装配段 {...headBase, ...headOv} 展开消费，如眉鳍条目把 seat 钉回本式落点） */
+  seat?: HeadSpec['seat'];
+  finBaseGeom?: HeadSpec['finBaseGeom'];
   form?: Partial<HeadSpec['form']>;
   twoTone?: boolean; altTone?: boolean; wear?: number; camo?: boolean; seed?: number;
   seatH?: number; slitEnd?: number; glowPeak?: number; tubeSeg?: boolean; topSeg?: boolean; seamScale?: number; templeDisc?: boolean; collarSeg?: boolean; finBrow?: boolean; templeBolt?: boolean; chinTipScale?: number; domeFlat?: number; domeApex?: number; echoSecond?: [number, number]; geom?: HeadSpec['geom']; fairingTone?: 'armor' | 'armor2'; finGeom?: HeadSpec['finGeom']; hornGeom?: HeadSpec['hornGeom']; antGeom?: HeadSpec['antGeom']; faceDescent?: { top: [number, number]; descent: [number, number]; under: [number, number]; inset: number; rise: number }; visorPts?: [number, number][]; crestPts?: [number, number][]; fairingPts?: [number, number][]; breatherPts?: [number, number][]; crownBand?: 'accent'; browForm?: 'crest';
@@ -443,7 +446,7 @@ export function generateMechaPartSet(family: MechaFamily, chest?: MechaChestVari
     form: { ...armBase.form, ...(armOv?.form ?? {}) },
     gear: { ...armBase.gear, ...(armOv?.gear ?? {}) },
   };
-  if ((armSpec as { altTone?: boolean }).altTone !== undefined) FArm.altTone = (armSpec as { altTone?: boolean }).altTone; // 规格级双色开关（与躯干同口径：基线 altTone 压过着色组合通面 twoTone——敏捷臂基线关交替，蓝只走带与嵌板，缺此行时肩钟下挂子板被通面交替整板染蓝）
+  if (armSpec.altTone !== undefined) FArm.altTone = armSpec.altTone; // 规格级双色开关（与躯干同口径：基线 altTone 压过着色组合通面 twoTone——敏捷臂基线关交替，蓝只走带与嵌板，缺此行时肩钟下挂子板被通面交替整板染蓝）
   armSpec.upperLen *= P.arm; armSpec.foreLen *= P.arm; // 比例：臂长
   const ir = armIR(armSpec);
   const canonSpec = { ...armSpec, upperAng: 0, elbowBend: 0 };

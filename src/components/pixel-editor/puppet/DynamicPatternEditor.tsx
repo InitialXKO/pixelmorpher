@@ -30,6 +30,8 @@ import {
   type LibraryEntry,
 } from '@/lib/library-entries';
 import { expandDynamicEntry } from '@/lib/dynamic-expand';
+import { blinkMaskCells } from '@/lib/blink-fx';
+import { useEditorStore } from '@/lib/store/editor-store';
 import PatternLibraryPanel from './PatternLibraryPanel';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -74,6 +76,7 @@ export default function DynamicPatternEditor({
    *  挂载方按当前服装集解析传入，缺省按本列表顺序自算 */
   glowRankById?: ReadonlyMap<string, number>;
 }) {
+  const previewQuality = useEditorStore((s) => s.previewQuality);
   const [userTemplates, setUserTemplates] = useState<DynamicPatternTemplate[]>(() => loadUserDynamicPatterns());
   const allTemplates = [...DYNAMIC_PATTERN_TEMPLATES, ...userTemplates];
   // 模式库条目（统一条目模型）：应用条目 = 钉版本引用 + 展开快照
@@ -423,6 +426,44 @@ export default function DynamicPatternEditor({
                   </label>
                 </div>
               )}
+              {section === '形变' && (
+                <>
+                <div className="flex items-center gap-1.5">
+                  <label className="flex items-center gap-1 text-[9px] text-gray-500 w-24 shrink-0" title="阻尼弹簧追赶源部件位姿：比追随段多了过冲与余震（头发/裙摆/呆毛的弹性）。按整圈循环稳态预解成查表，求值仍是纯函数。与追随段同开时弹簧接管">
+                    <input type="checkbox" checked={np(inst).springEnabled} onChange={(e) => patchParam(inst.id, 'springEnabled', e.target.checked)} />
+                    弹簧跟随
+                  </label>
+                  <span className="text-[9px] text-gray-600 shrink-0">源部件</span>
+                  {followSourceOptions ? (
+                    <select
+                      value={np(inst).springSource}
+                      onChange={(e) => patchParam(inst.id, 'springSource', e.target.value)}
+                      className={`${selCls} flex-1`}
+                      title="弹簧追赶的源部件：源部件动起来，本部件像挂在弹簧上慢半拍跟上并回弹"
+                    >
+                      <option value="">（未选源）</option>
+                      {followSourceOptions.map((o) => (
+                        <option key={o.key} value={o.key}>{o.label}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={np(inst).springSource}
+                      onChange={(e) => patchParam(inst.id, 'springSource', e.target.value)}
+                      className={`${numCls} flex-1 rounded px-1`}
+                      placeholder="源部件服装槽键"
+                    />
+                  )}
+                  <label className="flex items-center gap-1 text-[9px] text-gray-500 shrink-0" title="连源部件的旋转弹簧一起跟">
+                    <input type="checkbox" checked={np(inst).springRotate} onChange={(e) => patchParam(inst.id, 'springRotate', e.target.checked)} />
+                    连旋转
+                  </label>
+                </div>
+                {np(inst).springEnabled && !np(inst).springSource && (
+                  <p className="text-[9px] text-amber-400/90">未选源部件：弹簧不会生效——源部件不动，本部件就没有可追赶的运动。</p>
+                )}
+                </>
+              )}
               {section === '发射' && (
                 <div className="flex items-center gap-1.5">
                   <span className="text-[9px] text-gray-500 w-24 shrink-0">发射模式</span>
@@ -636,6 +677,39 @@ export default function DynamicPatternEditor({
                   )}
                 </div>
               )}
+              {section === '本体' && (
+                <div className="flex items-center gap-1.5">
+                  <label className="flex items-center gap-1 text-[9px] text-gray-500 w-24 shrink-0" title="在眼睛选区内逐帧合成眨眼：肤色/睫毛色/眼白/虹膜全从原图推断，不需要闭眼图；同部件多个只取第一个启用。只在编辑器生效（导出运行时包会给出未进包警告）">
+                    <input type="checkbox" checked={np(inst).blinkEnabled} onChange={(e) => patchParam(inst.id, 'blinkEnabled', e.target.checked)} />
+                    眨眼
+                  </label>
+                  {np(inst).blinkEnabled && (
+                    <span className="flex items-center gap-1">
+                      <select
+                        value={np(inst).blinkStyle}
+                        onChange={(e) => patchParam(inst.id, 'blinkStyle', e.target.value)}
+                        className={selCls}
+                        title="普通：周期眨一次；慢眨：时长拉长；连眨：主眨后紧跟一次浅眨；困倦：基线半闭、周期更慢"
+                      >
+                        <option value="normal">普通</option>
+                        <option value="slow">慢眨</option>
+                        <option value="double">连眨</option>
+                        <option value="sleepy">困倦</option>
+                      </select>
+                      <label className="flex items-center gap-1 text-[9px] text-gray-500" title="睁眼时虹膜按周期在眼白范围内平移 1px（眼神游移），原位补眼白">
+                        <input type="checkbox" checked={np(inst).blinkGlanceEnabled} onChange={(e) => patchParam(inst.id, 'blinkGlanceEnabled', e.target.checked)} />
+                        眼神
+                      </label>
+                    </span>
+                  )}
+                </div>
+              )}
+              {section === '本体' && np(inst).blinkEnabled && (
+                <p className="text-[9px] text-gray-600">眨眼仅在编辑器预览生效：导出的运行时包暂不含眨眼，导出时会给出未进包警告。</p>
+              )}
+              {section === '本体' && np(inst).blinkEnabled && previewQuality === 'low' && (
+                <p className="text-[9px] text-amber-400/90">当前预览质量为「低」，画布上不显示眨眼——把预览质量调高后可见。</p>
+              )}
               {section === '发光' && glowOverflowOf(inst) && (
                 <div className="flex items-center gap-1.5">
                   <span className="text-[9px] text-gray-500 w-24 shrink-0">并入发光组</span>
@@ -686,6 +760,8 @@ export default function DynamicPatternEditor({
               {DYNAMIC_PARAM_DEFS.filter((d) => d.section === section)
                 .filter((d) => !(section === '形变' && !np(inst).followEnabled
                   && (d.key === 'followDelaySec' || d.key === 'followAmount')))
+                .filter((d) => !(section === '形变' && !np(inst).springEnabled
+                  && (d.key === 'springSoft' || d.key === 'springDamp' || d.key === 'springAmount')))
                 .filter((d) => !(section === '发光' && glowOverflowOf(inst)
                   && (d.key === 'glowStrength' || d.key === 'glowHz' || d.key === 'glowPhase')))
                 .filter((d) => !(section === '发光' && d.key === 'glowHalo' && np(inst).glowShape === 'custom'))
@@ -710,8 +786,10 @@ export default function DynamicPatternEditor({
                 .filter((d) => !(section === '弧线' && d.key === 'arcFlowHz' && np(inst).arcMode !== 'stream'))
                 .filter((d) => !(section === '弧线' && d.key === 'arcTilt' && np(inst).arcMode !== 'ring'))
                 .filter((d) => !(section === '弧线' && d.key === 'arcFanDeg' && np(inst).arcMode !== 'fan'))
-                .filter((d) => !(section === '本体' && !np(inst).hostFxEnabled))
+                .filter((d) => !(section === '本体' && !np(inst).hostFxEnabled && d.key.startsWith('hostFx')))
                 .filter((d) => !(section === '本体' && d.key === 'hostFxSlicePx' && np(inst).hostFxMode !== 'slice'))
+                .filter((d) => !(section === '本体' && !np(inst).blinkEnabled && d.key.startsWith('blink')))
+                .filter((d) => !(section === '本体' && d.key === 'blinkGlanceSec' && !np(inst).blinkGlanceEnabled))
                 .map((d) => {
                 const v = np(inst)[d.key] as number;
                 return (
@@ -746,6 +824,15 @@ export default function DynamicPatternEditor({
               marks={previewMarks}
               params={np(inst)}
               onPatch={(key, value) => patchParam(inst.id, key, value)}
+            />
+          )}
+          {np(inst).blinkEnabled && (
+            <GlowSelectionPanel
+              grid={previewGrid}
+              marks={previewMarks}
+              params={np(inst)}
+              onPatch={(key, value) => patchParam(inst.id, key, value)}
+              fields={BLINK_PANEL_FIELDS}
             />
           )}
           {np(inst).glowEnabled && np(inst).glowShape === 'custom' && (
@@ -789,29 +876,59 @@ export default function DynamicPatternEditor({
  * 或手动标记（按住拖动刷选区，再点已选格起拖 = 擦除）。选区与渲染同口径：
  * 取色高亮 = glowMaskCells 的实际选区，标记直接存位打包掩码。
  */
+/** 选区面板的字段映射（发光段与眨眼段共用同一面板，字段各走各的） */
+interface SelectionPanelFields {
+  source: 'glowMaskSource' | 'blinkMaskSource';
+  pick: 'glowPick' | 'blinkPick';
+  markName: 'glowMarkName' | 'blinkMarkName';
+  mask: 'glowMask' | 'blinkMask';
+  title: string;
+  hintMarked: string;
+  hintPick: string;
+  cells: (params: DynamicPatternParams, grid: PixelGrid, marks?: import('@/lib/unified-types').SpriteMark[]) => Uint8Array | null;
+}
+
+const GLOW_PANEL_FIELDS: SelectionPanelFields = {
+  source: 'glowMaskSource', pick: 'glowPick', markName: 'glowMarkName', mask: 'glowMask',
+  title: '发光选区',
+  hintMarked: '在图上按住拖动标记发光像素；从已标记处起拖 = 擦除。',
+  hintPick: '在图上点一种颜色，所有同色像素一起发光（高亮即选区）。',
+  cells: (p, g, m) => glowMaskCells({ ...p, glowEnabled: true }, g, m),
+};
+
+const BLINK_PANEL_FIELDS: SelectionPanelFields = {
+  source: 'blinkMaskSource', pick: 'blinkPick', markName: 'blinkMarkName', mask: 'blinkMask',
+  title: '眼睛选区',
+  hintMarked: '在图上按住拖动标记眼睛像素（眼白+虹膜都要圈进）；从已标记处起拖 = 擦除。',
+  hintPick: '在图上点眼睛的颜色（高亮即选区）：容差在本体段调，眼睛的多种颜色可把容差放大一次选全。',
+  cells: (p, g, m) => blinkMaskCells({ ...p, blinkEnabled: true }, g, m),
+};
+
 function GlowSelectionPanel({
   grid,
   marks,
   params,
   onPatch,
+  fields = GLOW_PANEL_FIELDS,
 }: {
   grid: PixelGrid | null | undefined;
   marks?: import('@/lib/unified-types').SpriteMark[];
   params: DynamicPatternParams;
   onPatch: (key: keyof DynamicPatternParams, value: number | boolean | string | GlowMaskData) => void;
+  fields?: SelectionPanelFields;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ value: boolean } | null>(null);
   const h = grid?.length ?? 0;
   const w = h > 0 ? grid![0].length : 0;
   const cell = w > 0 ? Math.max(2, Math.min(10, Math.floor(184 / Math.max(w, h)))) : 4;
-  const marked = params.glowMaskSource === 'marked';
+  const marked = params[fields.source] === 'marked';
 
   const overlay: Uint8Array | null = React.useMemo(() => {
     if (!grid || !w || !h) return null;
     if (marked) {
       const out = new Uint8Array(w * h);
-      const m = params.glowMask;
+      const m = params[fields.mask];
       if (m && m.w && m.h) {
         const src = unpackMaskBits(m.bits, m.w * m.h);
         for (let y = 0; y < Math.min(h, m.h); y++) {
@@ -820,8 +937,8 @@ function GlowSelectionPanel({
       }
       return out;
     }
-    return glowMaskCells({ ...params, glowEnabled: true }, grid, marks) ?? new Uint8Array(w * h);
-  }, [grid, marked, params, marks, w, h]);
+    return fields.cells(params, grid, marks) ?? new Uint8Array(w * h);
+  }, [grid, marked, params, marks, w, h, fields]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -857,45 +974,46 @@ function GlowSelectionPanel({
       boolGrid.push(row);
     }
     boolGrid[y][x] = value;
-    onPatch('glowMask', encodeGlowMask(boolGrid));
+    onPatch(fields.mask, encodeGlowMask(boolGrid));
   };
 
   const markedCount = overlay && marked ? overlay.reduce((a, b) => a + b, 0) : 0;
+  const selectedCount = overlay ? overlay.reduce((a, b) => a + b, 0) : 0;
 
   return (
     <div className="rounded border border-[#1e1e3a] p-1.5 space-y-1">
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-gray-500">发光选区</span>
+        <span className="text-[9px] text-gray-500">{fields.title}</span>
         <select
-          value={params.glowMaskSource}
-          onChange={(e) => onPatch('glowMaskSource', e.target.value)}
+          value={params[fields.source]}
+          onChange={(e) => onPatch(fields.source, e.target.value)}
           className={`${selCls} flex-1`}
         >
           <option value="color">取色（按颜色选像素）</option>
           <option value="marked">手动标记</option>
           <option value="mark">精灵选区标记</option>
         </select>
-        {params.glowMaskSource === 'mark' && (
+        {params[fields.source] === 'mark' && (
           <label className="flex items-center gap-1 text-[9px] text-gray-400">
             标记名
             <input
               type="text"
-              value={params.glowMarkName}
-              onChange={(e) => onPatch('glowMarkName', e.target.value)}
+              value={params[fields.markName]}
+              onChange={(e) => onPatch(fields.markName, e.target.value)}
               placeholder="选区标记名"
               className="h-6 w-24 text-[10px] bg-[#111128] border border-[#1e1e3a] rounded px-1 text-gray-300"
             />
           </label>
         )}
-        {!marked && params.glowMaskSource !== 'mark' && (
+        {!marked && params[fields.source] !== 'mark' && (
           <label className="flex items-center gap-1 text-[9px] text-gray-400">
             目标色
             <input
-              type="color" value={params.glowPick}
-              onChange={(e) => onPatch('glowPick', e.target.value)}
+              type="color" value={params[fields.pick]}
+              onChange={(e) => onPatch(fields.pick, e.target.value)}
               className="h-5 w-8 bg-transparent"
             />
-            <span className="text-gray-500">{params.glowPick}</span>
+            <span className="text-gray-500">{params[fields.pick]}</span>
           </label>
         )}
         {marked && overlay && (
@@ -903,7 +1021,7 @@ function GlowSelectionPanel({
             <span className="text-[9px] text-gray-500">已标记 {markedCount} 像素</span>
             <Button
               size="sm" variant="ghost" className="h-5 text-[9px] px-1.5"
-              onClick={() => grid && onPatch('glowMask', encodeGlowMask(grid.map((row) => row.map(() => false))))}
+              onClick={() => grid && onPatch(fields.mask, encodeGlowMask(grid.map((row) => row.map(() => false))))}
             >
               清除
             </Button>
@@ -922,7 +1040,7 @@ function GlowSelectionPanel({
               if (!p || !grid) return;
               if (!marked) {
                 const c = grid[p.y][p.x];
-                if (c) onPatch('glowPick', c.toLowerCase());
+                if (c) onPatch(fields.pick, c.toLowerCase());
                 return;
               }
               if (!overlay) return;
@@ -939,8 +1057,11 @@ function GlowSelectionPanel({
             onPointerLeave={() => { dragRef.current = null; }}
           />
           <p className="text-[9px] text-gray-600">
-            {marked ? '在图上按住拖动标记发光像素；从已标记处起拖 = 擦除。' : '在图上点一种颜色，所有同色像素一起发光（高亮即选区）。'}
+            {marked ? fields.hintMarked : fields.hintPick}
           </p>
+          {overlay && selectedCount === 0 && (
+            <p className="text-[9px] text-amber-400/90">当前选区为空，这个效果不会作用到任何像素——检查目标色、容差或标记名是否对得上这张图。</p>
+          )}
         </>
       ) : (
         <p className="text-[9px] text-gray-600">当前服装槽没有可用的代表图 — 先给这个服装槽配上精灵或参数化外观，才能取色/标记。</p>

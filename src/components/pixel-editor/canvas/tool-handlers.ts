@@ -35,6 +35,7 @@ import {
   spritePivotY,
 } from './canvas-utils';
 import { subToPx, pxToSub, mapDragTo3D, ikTargetMirror, projectToView, type SubPixel } from '@/lib/unified-types';
+import { smartWandPrepare, smartWandRegion } from '@/lib/smart-wand';
 import { toast } from '@/hooks/use-toast';
 import type { CanvasState } from './use-canvas-state';
 import type { BrushCommand, ModifierInstance } from '@/lib/types';
@@ -1043,6 +1044,40 @@ export const lassoHandler: ToolHandler = {
 // Magic Wand Handler
 // ---------------------------------------------------------------------------
 
+/** 智能魔棒色阶表缓存：备表是整图 OKLab 转换 + 色阶聚类，大图上
+ * 每次点击现备有可感延迟；同一精灵连点多处是魔棒的常态工作流，
+ * 按网格引用缓存——编辑提交都整体换新数组（setSpritePixels），
+ * 引用不变即内容不变，引用一变缓存自然失效。 */
+const smartWandPrepCache = new WeakMap<object, ReturnType<typeof smartWandPrepare>>();
+function smartWandPrepFor(grid: import('@/lib/unified-types').PixelGrid) {
+  let prep = smartWandPrepCache.get(grid);
+  if (!prep) {
+    prep = smartWandPrepare(grid);
+    smartWandPrepCache.set(grid, prep);
+  }
+  return prep;
+}
+
+/** 智能魔棒选区写入：对精灵整图备色阶表，按点击与范围级别取选区，
+ * 逐格经 toKey 映射写进 selectionMaskRef（ctrl = 减选，与经典漫水
+ * 同语义）。返回是否取到选区。经典模式不走这里。 */
+function smartWandIntoSelection(
+  s: CanvasState,
+  sprite: import('@/lib/unified-types').Sprite,
+  start: { lx: number; ly: number },
+  ctrlHeld: boolean,
+  toKey: (lx: number, ly: number) => string,
+): boolean {
+  const prep = smartWandPrepFor(sprite.data);
+  const cells = smartWandRegion(prep, start.lx, start.ly, s.magicWandRange ?? 3);
+  for (const [cx, cy] of cells) {
+    const key = toKey(cx, cy);
+    if (ctrlHeld) s.selectionMaskRef.current.delete(key);
+    else s.selectionMaskRef.current.add(key);
+  }
+  return cells.length > 0;
+}
+
 export const magicWandHandler: ToolHandler = {
   onMouseDown(s, e, px, py) {
     const shiftHeld = e.shiftKey; const ctrlHeld = e.ctrlKey || e.metaKey;
@@ -1057,6 +1092,12 @@ export const magicWandHandler: ToolHandler = {
     if (targetColor && targetPart) {
       const local = s.canvasToPartLocal(px, py, targetPart);
       if (!local) return;
+      if (s.magicWandMode === 'smart') {
+        const pivotX = spritePivotX(targetPart); const pivotY = spritePivotY(targetPart);
+        smartWandIntoSelection(s, targetPart, local, ctrlHeld,
+          (lx, ly) => `${(offsetX - pivotX) + lx},${(offsetY - pivotY) + ly}`);
+        return;
+      }
       const visited = new Set<string>(); const queue: { lx: number; ly: number }[] = [local]; visited.add(`${local.lx},${local.ly}`);
       const tR = parseInt(targetColor.slice(1, 3), 16); const tG = parseInt(targetColor.slice(3, 5), 16); const tB = parseInt(targetColor.slice(5, 7), 16);
       const pivotX = spritePivotX(targetPart); const pivotY = spritePivotY(targetPart);
@@ -1668,6 +1709,11 @@ export const nodeMagicWandHandler: ToolHandler = {
       if (start) {
         const targetColor = sprite.data[start.ly]?.[start.lx];
         if (targetColor !== null && targetColor !== undefined) {
+          if (s.magicWandMode === 'smart') {
+            smartWandIntoSelection(s, sprite, start, ctrlHeld, (lx, ly) => `${lx},${ly}`);
+            s.markDirty();
+            return;
+          }
           const tR = parseInt(targetColor.slice(1, 3), 16);
           const tG = parseInt(targetColor.slice(3, 5), 16);
           const tB = parseInt(targetColor.slice(5, 7), 16);
@@ -1709,6 +1755,14 @@ export const nodeMagicWandHandler: ToolHandler = {
       if (!local) return;
       const targetColor = sprite.data[local.ly]?.[local.lx];
       if (targetColor === null || targetColor === undefined) return;
+      if (s.magicWandMode === 'smart') {
+        smartWandIntoSelection(s, sprite, local, ctrlHeld, (lx, ly) => {
+          const pt = nodeSpriteLocalToCanvas(s, character, node, sprite, lx, ly);
+          return `${pt.x},${pt.y}`;
+        });
+        s.markDirty();
+        return;
+      }
       const tR = parseInt(targetColor.slice(1, 3), 16);
       const tG = parseInt(targetColor.slice(3, 5), 16);
       const tB = parseInt(targetColor.slice(5, 7), 16);
@@ -1758,6 +1812,13 @@ export const nodeMagicWandHandler: ToolHandler = {
     if (targetColor && targetPart) {
       const local = s.canvasToPartLocal(px, py, targetPart);
       if (!local) return;
+      if (s.magicWandMode === 'smart') {
+        const pivotX = spritePivotX(targetPart); const pivotY = spritePivotY(targetPart);
+        smartWandIntoSelection(s, targetPart, local, ctrlHeld,
+          (lx, ly) => `${(offsetX - pivotX) + lx},${(offsetY - pivotY) + ly}`);
+        s.markDirty();
+        return;
+      }
       const visited = new Set<string>();
       const queue: { lx: number; ly: number }[] = [local];
       visited.add(`${local.lx},${local.ly}`);

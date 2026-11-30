@@ -375,7 +375,7 @@ const FONT: Record<string, string[]> = {
 };
 
 // ---------- 布局 ----------
-interface LegSpec { /** 髋梁横轴（模式库「髋梁横轴」）：部件集附带梁精灵，支架腿组装配挂它 */ hipBeam?: boolean; /** 支架张开：足相对髋的水平偏移占腿全长比（模式库「支架腿组」，装配双骨解算消费） */ standSplay?: number; /** 支架够达：髋足距占腿全长比（同上） */ standReach?: number; topology: 'standard' | 'reverse'; scheme: Scheme; seed: number; bend: number; camo: boolean; wear?: number; frameHeavy?: boolean; shellMode?: boolean; wScale?: number; /** 小腿宽相对大腿宽的比（缺省 1；人形族按形式语言横读的段长宽比分段定，随 wScale 等比） */ shinWRatio?: number; /** 大腿收分（末宽/首宽，缺省 84/110） */ taperThigh?: number; /** 小腿收分（缺省 64/100） */ taperShin?: number; lift?: number; guardOff?: boolean; detail?: number; ankleShift?: number; cableTint?: RGB; decalKind?: 'num' | 'plate' | 'none'; coreScale?: number; footType?: 'blocks' | 'shoe' | 'claw' | 'pad' | 'wheel'; /** 膝盖块厚度系数（用户可调，默认 1） */ kneeScale?: number; /** 腓肠隆起系数（用户可调，默认 1） */ calfScale?: number; /** 胫骨凹面深度系数（用户可调，默认 1；0 = 前缘不凹） */ shinConcave?: number; /** 履带相位帧专用：皮带行程 px，圆盘 pass 按同心最大半径折算转角（其余画布不设、零影响） */ beltPhase?: number; /** 轮足相位帧专用：轮行程 px，毂盘按胎外径折算转角、胎环扇区随之移（仅轮足画布设） */ wheelPhase?: number; /** 高光棱模式开关（着色算子「高光棱」）：默认开；关时棱线 pass 不画、面着色公式对登记件保持跳过（无第二实现） */ ridges?: boolean; /** 缝模式开关（着色算子「缝」）：默认开；关时缝 pass 不画 */ seams?: boolean; /** 缝宽倍率（缝算子的族档位）：登记宽一律在缝 pass 处乘此值——同尺寸下主战/重型粗沟、敏捷细线，宽度是族数据不是跨度副产物（未设 1） */ seamScale?: number; /** 接触缝合成（头部专用）：收尾时按 owner 图把后画件压先画件的接触边合成登记给缝 pass——头部板界由此成为缝、seamScale 对头生效（其余画布不设、零影响） */ stackSeams?: boolean; /** 描边链开关（模式库「描边链」条目）：默认开；关时末尾描边 pass 不画 */ outline?: boolean; /** 暗沿量（模式库「暗沿」算子）：背光侧（下/后）剪影内一像素暗带的压暗量，0/未设 = 不画 */ darkRim?: number; /** 黑隙量（模式库「黑隙」算子）：后件在与前件相接的一行像素上的压暗量，0/未设 = 不画 */ blackGap?: number; /** 料厚比（着色算子「料厚」）：件端料厚 = 件厚 × 此比，默认 0.32 */ thickRatio?: number; /** 双色交替（板按序号奇偶交替 armor/armor2）：false = 全板走 armor，副色只由漆带/嵌板等显式件承担（敏捷腿：蓝是带与嵌板、不是整板） */ altTone?: boolean; /** 壳面从简：段板不带横向刻线/斜线/T 接头，只留纵缝（敏捷腿：长壳面干净，横线只在构造分段处） */ panelSparse?: boolean; /** 小腿沿轴副色带（敏捷：白壳上的一条蓝带，顺小腿前缘走） */ shinBand?: boolean; /** 小腿前壳面深蓝嵌板（敏捷：嵌板租户） */ shinInset?: boolean; /** 小腿前脸整幅副色板（动力服：橙是随身大图形面，胫前整幅橙板，与橙靴同档） */ shinPanel?: boolean; /** 大腿前幅副色板（动力服：橙的用量档位与胫板/肩穹同档，大腿前幅整面橙、后界沿段扫下——曲面语言过腰不断） */ thighPanel?: boolean; /** 机械收敛（三族人形缺省）：壳后不留铬活塞组——大腿后无杆、小腿后只一根深色细杆贴壳后缘，机械藏进壳里，密度让给壳面（横读三样本定版） */ mechSlim?: boolean; /** 小腿后单铬活塞（重型方言：池图重型 + m3 双见证——缸筒在上、亮杆直达踝盘；置真时取代 mechSlim 的深色细杆，大腿后仍无杆） */ shinPiston?: boolean; /** 栓/毂是算子组合不是整式开关（着色算子 boltframe/boltcore/hubgroove/hubframe 四个叶子）：栓框（方/环/无）× 栓芯（暗点/半球）自由组合——方口 = 方框+暗芯、圆环 = 环框+暗芯、半球栓 = 无框+半球芯；毂槽（对角深槽）与毂框（方框轮廓）各自独立、与毂面着色叠加 */ boltFrame?: 'square' | 'ring' | 'none'; boltCore?: 'dark' | 'dome'; hubGroove?: boolean; hubFrame?: 'square';
+interface LegSpec { /** 块形（模式库「块形·非四边形」）：逐项可缺——腿规格由基线+覆盖直展开、不到装配段合并，缺项走 blockPolyT 的逐项缺省（与其余部位装配段合并成全量不同，此处以消费端缺省为准） */ blockShape?: Partial<BlockShapeParams>; /** 髋梁横轴（模式库「髋梁横轴」）：部件集附带梁精灵，支架腿组装配挂它 */ hipBeam?: boolean; /** 支架张开：足相对髋的水平偏移占腿全长比（模式库「支架腿组」，装配双骨解算消费） */ standSplay?: number; /** 支架够达：髋足距占腿全长比（同上） */ standReach?: number; topology: 'standard' | 'reverse'; scheme: Scheme; seed: number; bend: number; camo: boolean; wear?: number; frameHeavy?: boolean; shellMode?: boolean; wScale?: number; /** 小腿宽相对大腿宽的比（缺省 1；人形族按形式语言横读的段长宽比分段定，随 wScale 等比） */ shinWRatio?: number; /** 大腿收分（末宽/首宽，缺省 84/110） */ taperThigh?: number; /** 小腿收分（缺省 64/100） */ taperShin?: number; lift?: number; guardOff?: boolean; detail?: number; ankleShift?: number; cableTint?: RGB; decalKind?: 'num' | 'plate' | 'none'; coreScale?: number; footType?: 'blocks' | 'shoe' | 'claw' | 'pad' | 'wheel'; /** 膝盖块厚度系数（用户可调，默认 1） */ kneeScale?: number; /** 腓肠隆起系数（用户可调，默认 1） */ calfScale?: number; /** 胫骨凹面深度系数（用户可调，默认 1；0 = 前缘不凹） */ shinConcave?: number; /** 履带相位帧专用：皮带行程 px，圆盘 pass 按同心最大半径折算转角（其余画布不设、零影响） */ beltPhase?: number; /** 轮足相位帧专用：轮行程 px，毂盘按胎外径折算转角、胎环扇区随之移（仅轮足画布设） */ wheelPhase?: number; /** 高光棱模式开关（着色算子「高光棱」）：默认开；关时棱线 pass 不画、面着色公式对登记件保持跳过（无第二实现） */ ridges?: boolean; /** 缝模式开关（着色算子「缝」）：默认开；关时缝 pass 不画 */ seams?: boolean; /** 缝宽倍率（缝算子的族档位）：登记宽一律在缝 pass 处乘此值——同尺寸下主战/重型粗沟、敏捷细线，宽度是族数据不是跨度副产物（未设 1） */ seamScale?: number; /** 接触缝合成（头部专用）：收尾时按 owner 图把后画件压先画件的接触边合成登记给缝 pass——头部板界由此成为缝、seamScale 对头生效（其余画布不设、零影响） */ stackSeams?: boolean; /** 描边链开关（模式库「描边链」条目）：默认开；关时末尾描边 pass 不画 */ outline?: boolean; /** 暗沿量（模式库「暗沿」算子）：背光侧（下/后）剪影内一像素暗带的压暗量，0/未设 = 不画 */ darkRim?: number; /** 黑隙量（模式库「黑隙」算子）：后件在与前件相接的一行像素上的压暗量，0/未设 = 不画 */ blackGap?: number; /** 料厚比（着色算子「料厚」）：件端料厚 = 件厚 × 此比，默认 0.32 */ thickRatio?: number; /** 双色交替（板按序号奇偶交替 armor/armor2）：false = 全板走 armor，副色只由漆带/嵌板等显式件承担（敏捷腿：蓝是带与嵌板、不是整板） */ altTone?: boolean; /** 壳面从简：段板不带横向刻线/斜线/T 接头，只留纵缝（敏捷腿：长壳面干净，横线只在构造分段处） */ panelSparse?: boolean; /** 小腿沿轴副色带（敏捷：白壳上的一条蓝带，顺小腿前缘走） */ shinBand?: boolean; /** 小腿前壳面深蓝嵌板（敏捷：嵌板租户） */ shinInset?: boolean; /** 小腿前脸整幅副色板（动力服：橙是随身大图形面，胫前整幅橙板，与橙靴同档） */ shinPanel?: boolean; /** 大腿前幅副色板（动力服：橙的用量档位与胫板/肩穹同档，大腿前幅整面橙、后界沿段扫下——曲面语言过腰不断） */ thighPanel?: boolean; /** 机械收敛（三族人形缺省）：壳后不留铬活塞组——大腿后无杆、小腿后只一根深色细杆贴壳后缘，机械藏进壳里，密度让给壳面（横读三样本定版） */ mechSlim?: boolean; /** 小腿后单铬活塞（重型方言：池图重型 + m3 双见证——缸筒在上、亮杆直达踝盘；置真时取代 mechSlim 的深色细杆，大腿后仍无杆） */ shinPiston?: boolean; /** 栓/毂是算子组合不是整式开关（着色算子 boltframe/boltcore/hubgroove/hubframe 四个叶子）：栓框（方/环/无）× 栓芯（暗点/半球）自由组合——方口 = 方框+暗芯、圆环 = 环框+暗芯、半球栓 = 无框+半球芯；毂槽（对角深槽）与毂框（方框轮廓）各自独立、与毂面着色叠加 */ boltFrame?: 'square' | 'ring' | 'none'; boltCore?: 'dark' | 'dome'; hubGroove?: boolean; hubFrame?: 'square';
   /** 进气口模式参数（着色算子 intake，着色模式步）：
    * topTone/topGrad=顶面朝向倍率与沿深轴落差、rim=腔内上影高占比、
    * pitch=叶片节距 px、peak=叶片亮峰位置、fall=横向落光、accentSlats=
@@ -2195,7 +2195,7 @@ function finishRender(cv: MechaCanvas, A: Anchors, spec: LegSpec) {
       if (dMin > 0.9 && qFace > 0.9 && qFace <= b.faceW) set(i, ramp(get(i), b.faceTone ?? 0.95));
     }
   };
-  const bandOf = new Map<Pt[], (typeof A.thickBands)[number]>();
+  const bandOf = new Map<Pt[], NonNullable<typeof A.thickBands>[number]>();
   for (const b of A.thickBands ?? []) bandOf.set(b.pts, b);
   // 高光棱模式（单一实现）：登记的棱线逐条调用高光算子，料厚
   // 带面紧随其棱线。不登记的件不走此路；spec.ridges=false 时
@@ -2476,7 +2476,7 @@ function srandF(s: number) { let a = (s * 2654435761) >>> 0; return () => { a ^=
  * 产品块原语上的对应关口）。未设 = 分布同定版值、下限 0（旧行为）。 */
 export interface BlockShapeParams { chamFloor: number; varLo: number; varHi: number; stepP: number }
 export const BLOCK_SHAPE_DEFAULT: BlockShapeParams = { chamFloor: 0.3, varLo: 0.3, varHi: 1.8, stepP: 0.45 };
-function blockPolyT(cx: number, cy: number, w: number, h: number, ang: number, cham = 0.36, seed = 0, bs?: BlockShapeParams): Pt[] {
+function blockPolyT(cx: number, cy: number, w: number, h: number, ang: number, cham = 0.36, seed = 0, bs?: Partial<BlockShapeParams>): Pt[] {
   const ca = Math.cos(ang), sa = Math.sin(ang), lx = w / 2, ly = h / 2;
   const rnd = srandF(seed * 7919 + 13);
   const varLo = bs?.varLo ?? 0.3, varHi = bs?.varHi ?? 1.8;
@@ -2491,7 +2491,7 @@ function blockPolyT(cx: number, cy: number, w: number, h: number, ang: number, c
   return raw.map((q) => ({ x: cx + q.x * ca - q.y * sa, y: cy + q.x * sa + q.y * ca }));
 }
 interface LayerTools { segPlate: (a: Pt, b: Pt, wA: number, wB: number, t0: number, t1: number, gap?: number, kind?: Kind, faceW?: number) => number; A: Anchors; addBlock: (kind: Kind, cx: number, cy: number, w: number, h: number, ang?: number, cham?: number, bolts?: boolean) => number; addDisc: (kind: Kind, c: Pt, r: number) => number; jointDisc: (c: Pt, r: number, hub?: number) => void; addPoly: (pts: Pt[], bolts?: boolean) => number; addRaw: (kind: Kind, test: (x: number, y: number) => [boolean, number, number]) => number; rod: (a: Pt, b: Pt, r: number, bellows?: number) => number; grille: (cx: number, cy: number, w: number, h: number, depth?: [number, number], faceTone?: number, tilt?: number, share?: [number, number]) => void; intakeBox: (c: [Pt, Pt, Pt, Pt], depth?: [number, number], faceTone?: number, tilt?: number, share?: [number, number], band?: boolean) => void; box: (c: [Pt, Pt, Pt, Pt], depth?: [number, number], faceTone?: number, tilt?: number) => { faceId: number; sideId: number; botFace: [Pt, Pt]; botSide: [Pt, Pt] }; flatGrille: (cx: number, cy: number, w: number, h: number) => void; glacis: (cx: number, cy: number, w: number, h: number, slope: number) => number; portArray: (cx: number, cy: number, w: number, h: number, cols: number, rows: number) => void; nozzle: (a: Pt, b: Pt, r0: number, r1: number) => void; wing: (cx: number, cy: number, len: number, wRoot: number, wTip: number, ang: number) => number; finish: () => void }
-function makeLayerTools(cv: MechaCanvas, seed: number, bs?: BlockShapeParams, opts?: { panelLines?: boolean; tightTint?: boolean }): LayerTools {
+function makeLayerTools(cv: MechaCanvas, seed: number, bs?: Partial<BlockShapeParams>, opts?: { panelLines?: boolean; tightTint?: boolean }): LayerTools {
   const rnd = mulberry32(seed);
   let id = 0;
   const A: Anchors = { plateTint: new Map(), panelLines: new Map(), boltPts: [], ventId: -1, guardId: -1, stripeId: -1, decalPos: { x: 0, y: 0 }, numPos: { x: 0, y: 0 }, numText: '', lightPts: [], discs: [], chevrons: [], seamU: new Map(), insignia: { pos: { x: 0, y: 0 }, kind: 0 }, stripeThigh: -1, blockPlates: new Set(), deviceFrame: null, chevDecal: true, shinIds: new Set(), stripeSegs: [], panelDiag: new Map(), panelTee: new Map(), decalKind: 'num', toeFace: null, colorRole: new Map() };
@@ -2720,6 +2720,8 @@ interface ArmSpec {
   thickRatio?: number; // 料厚比（着色覆盖，模式库「料厚」）：段板下缘料厚面宽 = 30·bulk·此比
   blockShape?: BlockShapeParams; // 块形（模式库「块形·非四边形」）：块逐角切角分布
   bulk: number; shell: number; hand: 'fist' | 'claw'; twoTone: boolean; diag: number;
+  /** 双色交替开关（基色 pass 按序号奇偶交替 armor/armor2）：敏捷臂基线关——蓝只走带与嵌板（收尾段 parts.ts 消费，与腿/躯干同口径） */
+  altTone?: boolean;
   form: { shell: 'box' | 'cap'; elbow: 'disc' | 'ring' | 'small'; fore: 'plates' | 'housing' | 'shell'; fingerLen: number; fingerCurl: number };
   gear: { cable: boolean; piston: boolean; device: boolean; stripe: boolean };
   /** 前臂顺轴带（模式：前臂壳面纵走一条副色带）：perp/w 以 bulk
@@ -2831,7 +2833,7 @@ function armIR(spec: ArmSpec): ArmIR {
 
         break;
       }
-      case 'parts': for (const rec of (ARM_GEOM as Record<string, APart[]>)[step.list!]) emitAPart(rec); break;
+      case 'parts': for (const rec of (ARM_GEOM as Record<string, unknown>)[step.list!] as APart[]) emitAPart(rec); break;
       case 'shoulderDiscs': { const [r0, r1] = spec.shoulderDisc ?? ARM_GEOM.discStd; parts.push({ t: 'disc', at: 'shoulder', r: r0 * b }, { t: 'disc', at: 'shoulder', r: r1 * b }); break; }
       case 'foreHousing': { const hp = ARM_GEOM.housingPlate; parts.push({ t: 'segPlate', seg: 'fore', w0: hp.w0 * b, w1: hp.w1 * b, s0: 0.03, s1: 0.97, bulge: hp.bulge, role: spec.gear.stripe ? 'stripe' : undefined }); break; } // 整壳：近平直侧（长板大 bulge 会鼓成棺材形）
       case 'foreBand': { const fb = spec.foreBand!; parts.push({ t: 'block', frame: 'fore', along: spec.foreLen * fb.along, perp: fb.perp * b, w: fb.w * b, h: spec.foreLen * fb.len, cham: 0.3, role: fb.role }); break; } // 前臂顺轴带：落点/宽度/长度全是规格数据
@@ -3106,7 +3108,7 @@ function torsoIR(spec: TorsoSpec): TorsoIR {
   for (const step of TORSO_GRAPH) {
     if (!torsoWhen(step.when, spec)) continue;
     switch (step.op) {
-      case 'parts': for (const rec of (TORSO_GEOM as Record<string, TPart[]>)[step.list!]) emitTPart(rec); break;
+      case 'parts': for (const rec of (TORSO_GEOM as Record<string, unknown>)[step.list!] as TPart[]) emitTPart(rec); break;
       case 'hoseRun': { // 横走线缆算子：粗缆成束横走腰间、贴体浅弧、两端探入甲内（管数/半径是规格数据，走真管圆柱调、两段折线逼近浅弧）
         const tubes = spec.hoseTubes ?? 2, hr = (spec.hoseR ?? 0.2) * WH;
         for (let i = 0; i < tubes; i++) {
@@ -3303,7 +3305,7 @@ function renderTorsoIR(cv: MechaCanvas, ir: TorsoIR, spec: TorsoSpec): Anchors {
 
 // ---------- hullIR：车体规格 → 锚点 → 部件列 → 通用解释（楔形主箱+模块阵列+裙带+顶置挂载） ----------
 type HullPart =
-  | { t: 'block'; dx: number; dy: number; w: number; h: number; ang?: number; kind?: Kind; cham?: number; bolts?: boolean; faceW?: number; tint?: number; role?: 'stripe' | 'armor2' | 'accent' | 'mark'; seams?: [number, number, number, number][]; stripe?: { y: number; x0: number; x1: number; w?: number } }
+  | { t: 'block'; dx: number; dy: number; w: number; h: number; ang?: number; kind?: Kind; cham?: number; bolts?: boolean; faceW?: number; tint?: number; role?: 'stripe' | 'armor2' | 'accent' | 'mark'; seams?: [number, number, number, number][]; stripe?: { y: number; x0: number; x1: number; w?: number }; insetCorners?: number }
   | { t: 'disc'; dx: number; dy: number; r: number; kind?: Kind }
   | { t: 'grille'; dx: number; dy: number; w: number; h: number }
   | { t: 'light'; dx: number; dy: number }
@@ -3367,7 +3369,7 @@ function hullIR(spec: HullSpec): HullIR {
   for (const step of HULL_GRAPH) {
     if (!hullWhen(step.when, spec)) continue;
     switch (step.op) {
-      case 'parts': for (const rec of (HULL_GEOM as Record<string, HPart[]>)[step.list!]) emitHPart(rec, step.to); break;
+      case 'parts': for (const rec of (HULL_GEOM as Record<string, unknown>)[step.list!] as HPart[]) emitHPart(rec, step.to); break;
       case 'mainBox': { // 主箱（楔）+ 大板结构缝（登记制、收尾统一画缝唇）；纵缝横位与贯穿漆带是规格数据
         const m = HULL_GEOM.mainBox, sx = spec.seamX ?? m.seamXStd;
         parts.push({ t: 'block', dx: W * m.dx, dy: H * m.dy, w: W * m.w, h: H * m.h, cham: m.cham, bolts: true, seams: [[W * m.seamH[0], H * m.seamH[1], W * m.seamH[2], H * m.seamH[3]], [W * sx, H * m.seamY0, W * sx, H * m.seamY1]], ...(spec.hullStripe ? { stripe: { y: H * spec.hullStripe.y, x0: W * spec.hullStripe.x0, x1: W * spec.hullStripe.x1, w: spec.hullStripe.w } } : {}) });
@@ -3400,7 +3402,7 @@ function renderHullIR(cv: MechaCanvas, ir: HullIR, spec: HullSpec): Anchors {
   const T = makeLayerTools(cv, spec.seed, spec.blockShape);
   const { A } = T, o = ir.anchors.deck;
   for (const p of ir.parts) {
-    const cx = o.x + p.dx, cy = o.y + p.dy;
+    const cx = o.x + ('dx' in p ? p.dx : 0), cy = o.y + ('dy' in p ? p.dy : 0);
     if (p.t === 'block') { const id = T.addBlock(p.kind ?? 'plate', cx, cy, p.w, p.h, p.ang ?? 0, p.cham ?? 0.36, p.bolts ?? false); if (p.insetCorners) { const isz = p.insetCorners, iix = p.w / 2 - isz * 0.85, iiy = p.h / 2 - isz * 0.85; for (const [iox, ioy] of [[-iix, iiy], [p.w * 0.02, iiy]] as const) regInsetFrame(A, id, cx + iox, cy + ioy, isz, isz, p.ang ?? 0); } if (p.tint !== undefined) A.plateTint.set(id, p.tint); if (p.role) (A.colorRole ??= new Map()).set(id, p.role); if (p.seams) for (const [x1, y1, x2, y2] of p.seams) (A.ridges ??= []).push({ inst: id, pts: [{ x: o.x + x1, y: o.y + y1 }, { x: o.x + x2, y: o.y + y2 }], tone: 0.78, noThick: true }); if (p.stripe) A.stripeSegs.push({ p1: { x: o.x + p.stripe.x0, y: o.y + p.stripe.y }, p2: { x: o.x + p.stripe.x1, y: o.y + p.stripe.y }, w: p.stripe.w, ids: new Set([id]) }); }
     else if (p.t === 'disc') T.addDisc(p.kind ?? 'disc', { x: cx, y: cy }, p.r);
     else if (p.t === 'grille') T.grille(cx, cy, p.w, p.h, spec.intakeDepth, spec.grilleTone ?? 1, spec.grilleTilt ?? 0, spec.intakeShare); // 口明暗/倾角是规格数据（grilleTone/grilleTilt，工厂按族给），不再在展开器里按 family 分支选字面量
@@ -3461,11 +3463,11 @@ export function renderHipBeam(cv: MechaCanvas, spec: LegSpec): Anchors {
  * 防漏二号关的审计以 headIR 的节点列为源逐件判定见证，件的身份
  * 必须来自展开本身、不许审计脚本再按坐标猜件。渲染忽略此字段 */
 type HeadPart =
-  | { t: 'block'; dx: number; dy: number; w: number; h: number; ang?: number; kind?: Kind; cham?: number; bolts?: boolean; faceW?: number; tint?: number; role?: 'stripe' | 'armor2' | 'accent' | 'mark'; glowSeat?: boolean; inset?: { fw: number; fh: number }; src?: string }
+  | { t: 'block'; dx: number; dy: number; w: number; h: number; ang?: number; kind?: Kind; cham?: number; bolts?: boolean; faceW?: number; tint?: number; role?: 'stripe' | 'armor' | 'armor2' | 'accent' | 'mark'; glowSeat?: boolean; inset?: { fw: number; fh: number }; src?: string }
   | { t: 'disc'; dx: number; dy: number; r: number; kind?: Kind; src?: string }
   | { t: 'grille'; dx: number; dy: number; w: number; h: number; bars?: { groups: number[]; gap: number; role?: string }; src?: string }
-  | { t: 'poly'; pts: [number, number][]; bolts?: boolean; faceW?: number; faceEdge?: [number, number]; role?: 'armor2' | 'accent'; tint?: number; src?: string }
-  | { t: 'wing'; dx: number; dy: number; len: number; wRoot: number; wTip: number; ang: number; role?: 'armor2' | 'accent'; src?: string }
+  | { t: 'poly'; pts: [number, number][]; bolts?: boolean; faceW?: number; faceEdge?: [number, number]; role?: 'armor' | 'armor2' | 'accent' | 'mark' | 'stripe'; tint?: number; src?: string }
+  | { t: 'wing'; dx: number; dy: number; len: number; wRoot: number; wTip: number; ang: number; role?: 'armor' | 'armor2' | 'accent'; src?: string }
   | { t: 'stripe'; pts: [number, number][]; ws: number[]; hosts: HeadPart[]; src?: string }
   | { t: 'light'; dx: number; dy: number; s?: number; src?: string };
 interface HeadSpec {
@@ -3519,7 +3521,7 @@ interface HeadSpec {
   /** 第二条等距回声的半径 [外, 内]（数据）：给了才画第二带
    * （动力服双回声组合，ann-g1/k4/图池三见证） */ echoSecond?: [number, number];
   /** 几何覆盖（数据）：按槽位换构造几何记录，未给走
-   * head-geom 的 HEAD_GEOM 缺省表 */ geom?: { base?: GPart[]; shellStep?: GPart; shellSeams?: GLine[]; dome?: DomeGeom; crownSteps?: GPart[]; brow?: GPart; cheek?: GPart; cheekLines?: GLine[]; templeBolt?: GPart[]; templeDisc?: GPart; respTube?: GPart; breatherPipe?: GPart; breatherTip?: GPart; jawBlock?: GPart; jawSmall?: GPart; jawWedge?: GPart; earGrille?: GPart; earSensor?: GPart; earPlateStripe?: GPart[]; earCover?: GPart[]; earDisc?: GPart[]; earPlate?: GPart };
+   * head-geom 的 HEAD_GEOM 缺省表 */ geom?: { base?: GPart[]; shellStep?: GPart; shellSeams?: GLine[]; dome?: DomeGeom; crownSteps?: GPart[]; brow?: GPart; cheek?: GPart; cheekPlate?: GPart; cheekPlateF?: GPart; cheekNotch?: GLine[]; jawPlate?: GPart; maskPlate?: GPart; cheekLines?: GLine[]; templeBolt?: GPart[]; templeDisc?: GPart; respTube?: GPart; breatherPipe?: GPart; breatherTip?: GPart; jawBlock?: GPart; jawSmall?: GPart; jawWedge?: GPart; earGrille?: GPart; earSensor?: GPart; earPlateStripe?: GPart[]; earCover?: GPart[]; earDisc?: GPart[]; earPlate?: GPart };
   /** 点列/元组类覆盖的出处（防漏一号关）：visorPts/breatherPts/
    * fairingPts/faceDescent/echoSecond 这类点列与元组挂不上
    * witness 字段，出处记在这里（键 = 字段名、值 = 样本 + 部位）。
@@ -3898,7 +3900,7 @@ function scaleLine(L: GLine, w: number, h: number): { dx: number; dy: number; le
 }
 
 /** 翼形装配：把翼形几何数据（FinGeom，规格/标准档）转成翼件 */
-function wingOf(g: FinGeom, w: number, h: number, role?: 'accent'): Extract<HeadPart, { t: 'wing' }> {
+function wingOf(g: FinGeom, w: number, h: number, role?: 'armor' | 'armor2' | 'accent'): Extract<HeadPart, { t: 'wing' }> {
   return { t: 'wing', dx: g.dx * w, dy: g.dy * h, len: g.len * w, wRoot: g.wRoot * h, wTip: g.wTip * h, ang: g.ang, ...(role ? { role } : {}) };
 }
 
@@ -4064,8 +4066,8 @@ function headIR(spec: HeadSpec): HeadIR {
   };
   const segOn = (target: HeadPart, segKind: 'block' | 'wing' | undefined, axis: 'w' | 'h' | undefined, pitchFrom: string, mode: 'ring' | 'bead' | undefined): HeadPart[] =>
     segKind === 'wing'
-      ? segWingParts(target as Extract<HeadPart, { t: 'wing' }>, (HEAD_GEOM as Record<string, number>)[pitchFrom])
-      : segBlockParts(target as Extract<HeadPart, { t: 'block' }>, axis ?? 'h', (axis === 'w' ? w : h) * (HEAD_GEOM as Record<string, number>)[pitchFrom], mode ?? 'ring');
+      ? segWingParts(target as Extract<HeadPart, { t: 'wing' }>, (HEAD_GEOM as Record<string, unknown>)[pitchFrom] as number)
+      : segBlockParts(target as Extract<HeadPart, { t: 'block' }>, axis ?? 'h', (axis === 'w' ? w : h) * ((HEAD_GEOM as Record<string, unknown>)[pitchFrom] as number), mode ?? 'ring');
   const runStep = (step: HeadStep): void => {
     if (step.slot && step.form !== undefined) { const want = Array.isArray(step.form) ? step.form : [step.form]; if (!want.includes(F[step.slot])) return; }
     if (!headWhen(step.when, spec)) return;
@@ -4100,7 +4102,7 @@ function headIR(spec: HeadSpec): HeadIR {
         break;
       }
       case 'poly': {
-        let pts = unitPts((spec as unknown as Record<string, [number, number][] | undefined>)[step.pts!] ?? (HEAD_GEOM as Record<string, [number, number][]>)[step.ptsStd!], w, h);
+        let pts = unitPts((spec as unknown as Record<string, [number, number][] | undefined>)[step.pts!] ?? (HEAD_GEOM as Record<string, unknown>)[step.ptsStd!] as [number, number][], w, h);
         if (step.anchorFin) pts = pts.map(([x, y]): [number, number] => [x + finAnchor[0], y + finAnchor[1]]); // 点列锚定鳍锚点（存的是相对偏移）
         if (step.anchorHost) { // 点列锚定宿主中心（存相对偏移）：宿主不在场时回落到眉站位数据（眉块可缺席、站位是建筑线恒在——面甲锚的是眉线不是眉块）
           const c = hostCenterOf(hosts[step.anchorHost]) ?? (step.anchorHost === 'brow' ? [(HEAD_GEOM.brow.dx ?? 0) * w, ((spec.geom?.dome ?? HEAD_GEOM.dome).baseY + (HEAD_GEOM.brow.baseOff ?? 0)) * h] as [number, number] : undefined);
@@ -4108,9 +4110,9 @@ function headIR(spec: HeadSpec): HeadIR {
         }
         if (step.anchorBaseY) { const by = (spec.geom?.dome ?? HEAD_GEOM.dome).baseY * h; pts = pts.map(([x, y]): [number, number] => [x, y + by]); } // 点列 y 锚定穹底线（存相对偏移）
         const role = step.specRole ? (spec as unknown as Record<string, string | undefined>)[step.specRole] : step.role; // 角色可由规格数据给（步只声明出处，如整流罩色随头数据钉）
-        const p: HeadPart = { t: 'poly', pts, ...(role ? { role } : {}), ...(step.tintFrom ? { tint: (HEAD_GEOM as Record<string, number>)[step.tintFrom] } : {}) } as HeadPart;
+        const p: HeadPart = { t: 'poly', pts, ...(role ? { role } : {}), ...(step.tintFrom ? { tint: (HEAD_GEOM as Record<string, unknown>)[step.tintFrom] as number } : {}) } as HeadPart;
         if (step.provides) hosts[step.provides] = p;
-        push(step.group, step.topBandFrom ? [p, topBandPart(pts, h * (HEAD_GEOM as Record<string, number>)[step.topBandFrom])] : [p]); // 檐影带（面甲：沿顶边派生）
+        push(step.group, step.topBandFrom ? [p, topBandPart(pts, h * ((HEAD_GEOM as Record<string, unknown>)[step.topBandFrom] as number))] : [p]); // 檐影带（面甲：沿顶边派生）
         break;
       }
       case 'wing': {
@@ -4199,7 +4201,7 @@ function headIR(spec: HeadSpec): HeadIR {
       }
       case 'chinTip': {
         const host = hosts[step.host!];
-        if (host) { const ts = spec.chinTipScale ?? 1; const size = (HEAD_GEOM as Record<string, [number, number]>)[step.sizeFrom!]; const tip = chinTipPart(host, w * size[0] * ts, h * size[1] * ts); if (tip) push(step.group, [tip]); } // 点色算子：点位从宿主收尾派生、大小是档位
+        if (host) { const ts = spec.chinTipScale ?? 1; const size = (HEAD_GEOM as Record<string, unknown>)[step.sizeFrom!] as [number, number]; const tip = chinTipPart(host, w * size[0] * ts, h * size[1] * ts); if (tip) push(step.group, [tip]); } // 点色算子：点位从宿主收尾派生、大小是档位
         break;
       }
       case 'tipBlock': {
@@ -4226,7 +4228,7 @@ function headIR(spec: HeadSpec): HeadIR {
   // 删——无消费方、且与零件实际位置对不上）：眼 = 眼座件中心
   // （无眼座时取面甲包围盒心）、耳 = 耳组首件中心、冠 = 穹弧顶点
   const dgA = spec.geom?.dome ?? HEAD_GEOM.dome;
-  const eyeC = seatPart ? [seatPart.dx, seatPart.dy] : (hosts['visor'] ? hostCenterOf(hosts['visor']) : undefined);
+  const eyeC: [number, number] | undefined = seatPart ? [seatPart.dx, seatPart.dy] : (hosts['visor'] ? hostCenterOf(hosts['visor']) : undefined);
   const earP = (groups.get('ear') ?? [])[0];
   const earC = earP ? hostCenterOf(earP) : undefined;
   const toAbs = (c: [number, number] | undefined): Pt => ({ x: spec.seat.x + (c ? c[0] : 0), y: spec.seat.y + (c ? c[1] : 0) });
@@ -4248,7 +4250,7 @@ export interface NodeReg {
   boltsAt?: Pt[];
 }
 export type PartNode =
-  | { t: 'block'; dx: number; dy: number; w: number; h: number; ang?: number; kind?: Kind; cham?: number; bolts?: boolean; role?: string; glowSeat?: boolean; inset?: { fw: number; fh: number }; reg?: NodeReg; instKind?: Kind }
+  | { t: 'block'; dx: number; dy: number; w: number; h: number; ang?: number; kind?: Kind; cham?: number; bolts?: boolean; role?: string; glowSeat?: boolean; inset?: { fw: number; fh: number }; faceW?: number; reg?: NodeReg; instKind?: Kind }
   | { t: 'disc'; dx: number; dy: number; r: number; kind?: Kind }
   | { t: 'grille'; dx: number; dy: number; w: number; h: number; bars?: { groups: number[]; gap: number; role?: string } }
   | { t: 'poly'; pts: [number, number][]; bolts?: boolean; role?: string; tint?: number; reg?: NodeReg; instKind?: Kind; raw?: boolean }
@@ -4299,7 +4301,7 @@ export function renderPartNodes(cv: MechaCanvas, nodes: PartNode[], env: PartEnv
       if (p.reg || p.raw) { const id = T.addRaw(p.instKind ?? 'foot', polyTest(pts)); nodeIds.set(p, [id]); if (p.role) (A.colorRole ??= new Map()).set(id, p.role); if (p.reg) applyReg(id, pts, p.reg); }
       else { const id = T.addPoly(pts, p.bolts ?? false); nodeIds.set(p, [id]); if (p.role) (A.colorRole ??= new Map()).set(id, p.role); if (p.tint !== undefined) A.plateTint.set(id, p.tint); }
     }
-    else if (p.t === 'wing') { const root = P(p.dx, p.dy); const a = env.tilt + p.ang; const cx = root.x + Math.cos(a) * p.len / 2, cy = root.y + Math.sin(a) * p.len / 2; const id = T.wing(cx, cy, p.len, p.wRoot, p.wTip, a, WING_CUT); nodeIds.set(p, [id]); if (p.role) (A.colorRole ??= new Map()).set(id, p.role); }
+    else if (p.t === 'wing') { const root = P(p.dx, p.dy); const a = env.tilt + p.ang; const cx = root.x + Math.cos(a) * p.len / 2, cy = root.y + Math.sin(a) * p.len / 2; const id = T.wing(cx, cy, p.len, p.wRoot, p.wTip, a); nodeIds.set(p, [id]); if (p.role) (A.colorRole ??= new Map()).set(id, p.role); }
     else if (p.t === 'stripe') { // 漆带节点：不自成 inst——把路径逐段登记给漆带阶段，承载 = 宿主列的 inst（漆继承承载面明暗）
       const ids = new Set<number>();
       for (const hn of p.hosts) for (const id of nodeIds.get(hn) ?? []) ids.add(id);
@@ -4421,5 +4423,5 @@ export function footNodes(footType: LegSpec['footType'], opts?: { wScale?: numbe
   return { nodes, toeFace };
 }
 export { SCHEMES, newCanvas, layout, finishRender, legIR, renderIR, makeLayerTools, armIR, renderArmIR, torsoIR, renderTorsoIR, hullIR, renderHullIR, headIR, renderHeadIR };
-export type { Scheme, LegSpec, ArmSpec, TorsoSpec, HullSpec, HeadSpec, Anchors, Pt, MechaCanvas, PartNode, NodeReg, PartEnv, ArmPart };
+export type { Scheme, LegSpec, ArmSpec, TorsoSpec, HullSpec, HeadSpec, Anchors, Pt, MechaCanvas, ArmPart };
 export { W as MECHA_W, H as MECHA_H };

@@ -1242,6 +1242,23 @@ function ensureAtlas(gl, variant, costumeName) {
       entries.push([part.key + '#drive' + fi, tile, { params: spriteBaseParams(part, variant), composite: 'sprite', halo: 0, baseSprite: null }, mirrored, grid, null, 0]);
     }
   }
+  // 单图动画帧：与 drive 同路（键 #sanim<fi>、折进 sanimFrames），
+  // 区别只在选帧信号——运行时按时间以 fps 循环（见绘制段）。
+  // 服装集覆盖图的守卫与 drive 同口径。
+  for (const part of PARTS) {
+    if (!part.spriteKind || !part.singleAnim || !part.singleAnim.frames || !part.singleAnim.frames.length) continue;
+    const csGrid = costume && costume.__sprite ? costume.__sprite[part.key] : undefined;
+    if (csGrid !== undefined && (!part.sprite || !csGrid || csGrid.w !== part.sprite.w || csGrid.h !== part.sprite.h || gridHashOf(csGrid) !== gridHashOf(part.sprite))) continue;
+    const mirrored = variantMirrored(part, variant);
+    for (let fi = 1; fi <= part.singleAnim.frames.length; fi++) {
+      const grid = part.singleAnim.frames[fi - 1];
+      const key = [part.key, variant, costumeName, 'S', fi, grid.w, grid.h, grid.plug.join(','), gridHashOf(grid), mirrored ? 'M' : ''].join('|');
+      let tile = tileCache.get(key);
+      if (!tile) { tile = spriteTileOf(grid, mirrored); tileCache.set(key, tile); }
+      tiles.push(tile);
+      entries.push([part.key + '#sanim' + fi, tile, { params: spriteBaseParams(part, variant), composite: 'sprite', halo: 0, baseSprite: null }, mirrored, grid, null, 0]);
+    }
+  }
   // 团块/火焰场槽（乙8 改造）：跟随口径 = 范围/位置跟、形态不跟
   // （用户定案）——烘焙帧一缩放就是拉伸形态，故图集只预留定尺寸
   // 场槽（域上限 = 形变 2 倍时的场尺寸），每帧由场作业按当帧
@@ -1286,6 +1303,7 @@ function ensureAtlas(gl, variant, costumeName) {
   const animFrameMap = {};
   const corrFrameMap = {};
   const driveFrameMap = {};
+  const sanimFrameMap = {};
   const data = new Uint8Array(AW * height * 4);
   const baseData = new Uint8Array(AW * height * 4);
   const glowData = new Uint8Array(AW * height * 4);
@@ -1384,7 +1402,15 @@ function ensureAtlas(gl, variant, costumeName) {
     const corrPos = ekey.indexOf('#corr');
     const animPos = ekey.indexOf('#anim');
     const drivePos = ekey.indexOf('#drive');
-    if (drivePos >= 0) {
+    const sanimPos = ekey.indexOf('#sanim');
+    if (sanimPos >= 0) {
+      // 单图动画帧：挂到部件条目的 sanimFrames（键 = 帧号，
+      // 第 0 帧折叠后由本体瓦片回填）
+      const bk = ekey.slice(0, sanimPos);
+      const fi = Number(ekey.slice(sanimPos + 6));
+      const rec = (sanimFrameMap[bk] = sanimFrameMap[bk] || {});
+      rec[fi] = { tile: tile, place: [ax, ay] };
+    } else if (drivePos >= 0) {
       // 驱动相位帧：不单独成条目，挂到部件条目的 driveFrames
       // （键 = 相位帧号，第 0 帧在折叠后由本体瓦片回填）
       const bk = ekey.slice(0, drivePos);
@@ -1425,6 +1451,13 @@ function ensureAtlas(gl, variant, costumeName) {
     if (baseEntry) {
       baseEntry.driveFrames = driveFrameMap[bk];
       baseEntry.driveFrames[0] = { tile: baseEntry.tile, place: baseEntry.place };
+    }
+  }
+  for (const bk in sanimFrameMap) {
+    const baseEntry = map.get(bk);
+    if (baseEntry) {
+      baseEntry.sanimFrames = sanimFrameMap[bk];
+      baseEntry.sanimFrames[0] = { tile: baseEntry.tile, place: baseEntry.place };
     }
   }
   if (atlasState && atlasState.tex) gl.deleteTexture(atlasState.tex);
@@ -5566,6 +5599,17 @@ function frame(now) {
       let fi = Math.floor((char._drvAcc || 0) / step) % total;
       if (fi < 0) fi += total;
       const v = entry.driveFrames[fi];
+      if (v) { tile = v.tile; place = v.place; }
+    }
+    // 单图动画帧（部件局部整图运动）：按时间以 fps 循环选帧
+    // （盖过驱动帧——同带时单图动画是该局部的本体动画；
+    // 让位于逐帧修正，修正语义在最上层）
+    if (part.singleAnim && entry.sanimFrames) {
+      const total = (part.singleAnim.frames ? part.singleAnim.frames.length : 0) + 1;
+      const fps = part.singleAnim.fps || 12;
+      let fi = Math.floor(elapsed * fps) % total;
+      if (fi < 0) fi += total;
+      const v = entry.sanimFrames[fi];
       if (v) { tile = v.tile; place = v.place; }
     }
     // 逐帧像素修正（矫正烘焙）：主导表演在本帧有替代图 → 换瓦片

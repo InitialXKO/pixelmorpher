@@ -84,7 +84,7 @@ import { applyAutoMotionBlur, renderMotionBlurStroke, renderEffectStroke } from 
 import { getAnimationFrameAndWeight } from './engine/animation-state';
 import { computeGlobalModifierTransform } from './engine/animation-dispatch';
 import { computeProceduralPoseDelta, type ProceduralPoseDelta } from './engine/procedural';
-import { resolveDynamicPatterns, resolveGlowGroups, dynamicDeformAt, followAnchoredDeltaAt, glowField, glowPulseAt, spinAngleDegAt, arcPointsAt, type DynamicPatternParams } from './dynamic-patterns';
+import { resolveDynamicPatterns, resolveGlowGroups, dynamicDeformAt, followAnchoredDeltaAt, springSteadyPoses, glowField, glowPulseAt, spinAngleDegAt, arcPointsAt, type DynamicPatternParams, type FollowPose } from './dynamic-patterns';
 import { effectivePatternGraph, resolvePatternsFromGraph } from './blueprint/pattern-sync';
 import { orbitPointsAt, postColorAt, blobFieldAt, flameFieldAt, fieldColorAt, envSamplesAt } from './dynamic-patterns';
 import { evaluateNodeOutput } from './blueprint/eval';
@@ -3059,6 +3059,12 @@ function slashTrailTileFor(args: {
   return tile;
 }
 
+/** 弹簧段稳态表缓存（跨计划调用）：键 = 角色结构指纹 + 源/参数/
+ * 周期/帧率/画布/朝向/蓝图变量。指纹由 generateRenderPlan 内的
+ * springFingerprint 构造（节点变换 + 轨道关键帧 + 轨迹的数值串）；
+ * 任一输入变化即换键重解。容量小量保留，超限整表清空重来。 */
+const springTableCache = new Map<string, FollowPose[]>();
+
 export function generateRenderPlan(
   character: Character,
   frame: number,
@@ -3096,6 +3102,10 @@ export function generateRenderPlan(
   clampCtx?: ClampContext,
   // 实时模拟上下文（主画布会话传；不传则链按结算原样）
   simCtx?: SimContext,
+  // 弹簧段的循环周期（帧）：主画布传工程 totalFrames（与 convert
+  // 导出运行时包收到的同一数字，保证预览与导出同表）；不传则按
+  // convert 的回落公式从角色轨道派生（最大关键帧/轨迹帧，最小 1）
+  loopTotalFrames?: number,
 ): RenderPlan {
   const spriteTable = globalSprites ?? character.sprites ?? {};
   // Build variable context for ParamDriver resolution
@@ -3202,7 +3212,9 @@ export function generateRenderPlan(
   const anyFollow = Object.values(character.nodes).some((n) => {
     const lists = [n.dynamicPatterns, ...(character.costumeSets ?? []).map(
       (cs) => cs.pieces[n.slot?.slotKey ?? n.id]?.dynamicPatterns)];
-    return lists.some((l) => (l ?? []).some((i) => i.enabled && i.params.followEnabled && i.params.followSource));
+    return lists.some((l) => (l ?? []).some((i) => i.enabled
+      && ((i.params.followEnabled && i.params.followSource)
+        || (i.params.springEnabled && i.params.springSource))));
   });
   const followMaps = new Map<number, Map<string, WorldTransform>>();
   const followPoseAt = (srcId: string, atFrame: number) => {
@@ -3240,6 +3252,57 @@ export function generateRenderPlan(
     }
     const p = projectToView(wx, w.worldY, wz, dir);
     return { a: (wa * Math.PI) / 180, x: subToPx(p.canvasX), y: subToPx(p.canvasY) };
+  };
+
+  // 弹簧段：循环稳态预解表（帧 → 源部件的弹簧位姿）。周期 = 主画布
+  // 传入的工程 totalFrames（与 convert 同数字）；未传时按 convert
+  // 回落公式派生（最大关键帧/轨迹帧、最小 1）。表按指纹跨计划缓存：
+  // 播放/擦洗时角色不变则只解一次，逐帧查表。
+  const springPeriod = Math.max(1, Math.round(loopTotalFrames ?? (() => {
+    let m = 1;
+    for (const n of Object.values(character.nodes)) {
+      for (const t of Object.values(n.tracks ?? {})) {
+        for (const kf of t?.keyframes ?? []) if (kf.frame > m) m = kf.frame;
+      }
+      for (const p of n.trajectory ?? []) if (p.frame > m) m = p.frame;
+    }
+    return m;
+  })()));
+  let springFingerprintCache: string | null = null;
+  const springFingerprint = () => {
+    if (springFingerprintCache) return springFingerprintCache;
+    const parts: string[] = [];
+    for (const n of Object.values(character.nodes).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const tr = n.transform;
+      parts.push(`${n.id}:${tr.x},${tr.y},${tr.angle},${tr.stretch}`);
+      for (const tk of Object.keys(n.tracks ?? {}).sort()) {
+        const t = n.tracks[tk];
+        if (t?.keyframes) parts.push(`${tk}=${t.keyframes.map((kf) => `${kf.frame}:${kf.value}`).join(',')}`);
+      }
+      if (n.trajectory?.length) parts.push(`traj=${n.trajectory.map((p) => `${p.frame}:${p.x},${p.y}`).join(',')}`);
+    }
+    springFingerprintCache = parts.join('|');
+    return springFingerprintCache;
+  };
+  const springTablesLocal = new Map<string, FollowPose[]>();
+  const springLagTable = (srcId: string, fp: DynamicPatternParams): FollowPose[] | undefined => {
+    const localKey = `${srcId}|${fp.springSoft}|${fp.springDamp}`;
+    const local = springTablesLocal.get(localKey);
+    if (local) return local;
+    const globalKey = `${springFingerprint()}#${localKey}|${springPeriod}|${frameRate}|${canvasWidth}x${canvasHeight}|${geometryDirection ?? -1}|${JSON.stringify(blueprintVars)}`;
+    const cached = springTableCache.get(globalKey);
+    if (cached) { springTablesLocal.set(localKey, cached); return cached; }
+    const samples: FollowPose[] = [];
+    for (let f = 0; f < springPeriod; f++) {
+      const p = followPoseAt(srcId, f);
+      if (!p) return undefined;
+      samples.push(p);
+    }
+    const table = springSteadyPoses(samples, frameRate, fp.springSoft, fp.springDamp);
+    springTablesLocal.set(localKey, table);
+    if (springTableCache.size > 6) springTableCache.clear();
+    springTableCache.set(globalKey, table);
+    return table;
   };
 
   // 蒙皮快照认领（与关节盘抑制同一口径）：生效子节点的父精灵被合并图替代。
@@ -3347,7 +3410,23 @@ export function generateRenderPlan(
         }
       }
     }
-    const effectiveSprite = blendedSprite ?? sprite;
+    let effectiveSprite = blendedSprite ?? sprite;
+    // 单图动画（部件局部整图运动）：按时间以 fps 循环选帧——与
+    // 运行时模板同一口径（fi = floor(t·fps) % 总帧数），保证编辑
+    // 器所见即导出所得。第 0 帧即本精灵；换帧只换像素与尺寸，
+    // 插头/标记仍走本精灵（帧精灵由烘焙器按同插头生成、标记是
+    // 本体语义）。帧精灵缺失时回落本精灵静图。
+    if (!blendedSprite && effectiveSprite?.singleAnim?.frameSpriteIds?.length && frameRate > 0) {
+      const sa = effectiveSprite.singleAnim;
+      const total = sa.frameSpriteIds.length + 1;
+      const fi = Math.floor((frame / frameRate) * (sa.config?.fps || 12)) % total;
+      if (fi > 0) {
+        const fs = spriteTable[sa.frameSpriteIds[fi - 1]];
+        if (fs?.data) {
+          effectiveSprite = { ...effectiveSprite, data: fs.data, width: fs.width, height: fs.height };
+        }
+      }
+    }
 
     // Determine rotation strategy
     const strategy: RotationStrategy = rotationStrategy;
@@ -3423,26 +3502,41 @@ export function generateRenderPlan(
         dynSy *= d.sy;
         // 自转段（D3）：角度叠进本指令（多实例求和），只动本节点
         spinDeg += spinAngleDegAt(r.instance.params, tSec);
-        // 追随段：源部件滞后位姿差（轨道位姿取样，见 followPoseAt）
+        // 追随段 / 弹簧段：源部件滞后位姿差（轨道位姿取样，见
+        // followPoseAt）。弹簧段同开时接管：滞后位姿取循环稳态预
+        // 解表（springLagTable），其余口径（锚定换算/强度/连旋转）
+        // 与追随段完全一致。
         const fp = r.instance.params;
-        if (anyFollow && fp.followEnabled && fp.followSource) {
-          const srcId = followSlotToNode.get(fp.followSource);
-          const now = srcId ? followPoseAt(srcId, frame) : undefined;
-          const lag = srcId ? followPoseAt(srcId, frame - fp.followDelaySec * frameRate) : undefined;
-          if (now && lag) {
-            // 锚定版（甲）：连接点锚死——平移增量换算为绕插头的摆角
-            // 与沿轴缩放。本节点主轴（画布系）u = (−sinθ, cosθ)，
-            // 臂长 = 精灵高 − 有效插头 Y（精灵 plug + attachment 偏移，
-            // 与蒙皮同一口径）；无精灵时臂长 0、只剩角度滞后。
-            const th = (worldTf.worldAngle * Math.PI) / 180;
-            let reach = 0;
-            if (effectiveSprite) {
-              const plugEffY = (effectiveSprite.plug ? subToPx(effectiveSprite.plug.y) : effectiveSprite.height / 2)
-                + (node.attachment?.plug ? subToPx(node.attachment.plug.y) : 0);
-              reach = Math.max(0, effectiveSprite.height - plugEffY);
+        if (anyFollow) {
+          const springOn = !!(fp.springEnabled && fp.springSource);
+          const srcKey = springOn ? fp.springSource : (fp.followEnabled ? fp.followSource : '');
+          if (srcKey) {
+            const srcId = followSlotToNode.get(srcKey);
+            const now = srcId ? followPoseAt(srcId, frame) : undefined;
+            let lag: FollowPose | undefined;
+            let amount = fp.followAmount, rotate = fp.followRotate;
+            if (springOn) {
+              const table = srcId ? springLagTable(srcId, fp) : undefined;
+              lag = table ? table[((frame % springPeriod) + springPeriod) % springPeriod] : undefined;
+              amount = fp.springAmount; rotate = fp.springRotate;
+            } else {
+              lag = srcId ? followPoseAt(srcId, frame - fp.followDelaySec * frameRate) : undefined;
             }
-            const fd = followAnchoredDeltaAt(now, lag, fp.followAmount, fp.followRotate, -Math.sin(th), Math.cos(th), reach);
-            folDa += fd.da; folDs *= fd.ds;
+            if (now && lag) {
+              // 锚定版（甲）：连接点锚死——平移增量换算为绕插头的摆角
+              // 与沿轴缩放。本节点主轴（画布系）u = (−sinθ, cosθ)，
+              // 臂长 = 精灵高 − 有效插头 Y（精灵 plug + attachment 偏移，
+              // 与蒙皮同一口径）；无精灵时臂长 0、只剩角度滞后。
+              const th = (worldTf.worldAngle * Math.PI) / 180;
+              let reach = 0;
+              if (effectiveSprite) {
+                const plugEffY = (effectiveSprite.plug ? subToPx(effectiveSprite.plug.y) : effectiveSprite.height / 2)
+                  + (node.attachment?.plug ? subToPx(node.attachment.plug.y) : 0);
+                reach = Math.max(0, effectiveSprite.height - plugEffY);
+              }
+              const fd = followAnchoredDeltaAt(now, lag, amount, rotate, -Math.sin(th), Math.cos(th), reach);
+              folDa += fd.da; folDs *= fd.ds;
+            }
           }
         }
       }
@@ -4701,6 +4795,32 @@ function renderNodeSprite(
     }
   }
 
+  // 动态模式眨眼段：像素定稿后、宿主后处理之前——在眼睛选区内
+  // 按眨眼周期合成闭眼/眼神（颜色全从原图推断，见 blink-fx）。
+  // 多实例只取第一个启用（与宿主后处理同列）。选区按当前帧像素
+  // 解析（与发光段同一份 effectivePixels 口径）。
+  if (previewQuality !== 'low' && instruction.dynamicPatterns?.length) {
+    const blinkParamsList = instruction.dynamicPatterns.map((r) => r.instance.params);
+    const { firstBlinkParams, blinkMaskCells, applyBlinkToRgba, blinkSeedOf } =
+      require('./blink-fx') as typeof import('./blink-fx');
+    const { pixelGridToRgba, rgbaToPixelGrid } =
+      require('./host-fx') as typeof import('./host-fx');
+    const bp = firstBlinkParams(blinkParamsList);
+    if (bp) {
+      const blinkInst = instruction.dynamicPatterns[blinkParamsList.indexOf(bp)]!.instance;
+      const mask = blinkMaskCells(bp, effectivePixels, sprite?.marks);
+      if (mask) {
+        const rgba = pixelGridToRgba(effectivePixels);
+        if (rgba.w > 0 && rgba.h > 0) {
+          const out = applyBlinkToRgba(
+            rgba.data, rgba.w, rgba.h, mask, bp, frame / frameRate, blinkSeedOf(blinkInst.id),
+          );
+          effectivePixels = rgbaToPixelGrid(out, rgba.w, rgba.h) as PixelGrid;
+        }
+      }
+    }
+  }
+
   // 动态模式宿主后处理段：全部像素加工（列表像素修改器 + 蓝图
   // 像素链 + 蒙皮弯曲 + 置换）定稿后、成画布前的最后一步——以
   // 部件当前帧像素为输入做染色/闪刷/切片/逐行显隐/瓦解/面层
@@ -5640,6 +5760,7 @@ function renderPuppetViaUnifiedPipeline(
   clampCtxFor?: (character: Character) => ClampContext | undefined,
   simCtxFor?: (character: Character) => SimContext | undefined,
   previewQuality?: 'low' | 'medium' | 'high',
+  loopTotalFrames?: number,
 ): void {
   const hasGlobalTransform = applyGlobalTransformWrapper(
     ctx, canvasWidth, canvasHeight, globalModifiers, currentFrame, frameRate, globalBlueprint,
@@ -5660,6 +5781,7 @@ function renderPuppetViaUnifiedPipeline(
       editorFx,
       clampCtxFor?.(unifiedCharacter),
       simCtxFor?.(unifiedCharacter),
+      loopTotalFrames,
     );
     executeRenderPlan(ctx, plan, canvasWidth, canvasHeight);
   }
@@ -5699,6 +5821,7 @@ export function renderUnified(
   editorFx?: { sleeveRatio?: number; pantsRatio?: number; fogStrength?: number; faceGuide?: boolean },
   clampCtxFor?: (character: Character) => ClampContext | undefined,
   simCtxFor?: (character: Character) => SimContext | undefined,
+  loopTotalFrames?: number,
 ): void {
   // 有画布修改器在场时，背景填充推迟到 applyCanvasModifiers 之后以
   // destination-over 垫底：修改器按 alpha 定轮廓（描边带、掩码等），
@@ -5725,6 +5848,7 @@ export function renderUnified(
       canvasModifierTracks, proceduralAnimations, globalBlueprint, sprites,
       perspectiveForeshorten, animationClips, activeClipId, geometryDirection,
       mannequinFallback, editorFx, clampCtxFor, simCtxFor, previewQuality,
+      loopTotalFrames,
     );
   }
   if (effectTracks) {
@@ -5851,6 +5975,7 @@ export function renderCharacterOnionFrameFromCharacter(
   sprites?: Record<string, Sprite>,
   geometryDirection?: DirectionIndex,
   previewQuality?: 'low' | 'medium' | 'high',
+  loopTotalFrames?: number,
 ): void {
   const unifiedVars = animationVariables?.map(v => ({
     id: v.id, name: v.name, value: v.defaultValue ?? 0, min: 0, max: 100,
@@ -5862,6 +5987,7 @@ export function renderCharacterOnionFrameFromCharacter(
     undefined, previewQuality, undefined, undefined, undefined,
     undefined, undefined, undefined, sprites,
     undefined, undefined, undefined, geometryDirection,
+    undefined, undefined, undefined, undefined, undefined, loopTotalFrames,
   );
   executeRenderPlan(ctx, plan, canvasWidth, canvasHeight);
 }

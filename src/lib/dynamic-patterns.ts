@@ -80,6 +80,20 @@ export interface DynamicPatternParams {
   followDelaySec: number; // 滞后（秒）
   followAmount: number;   // 跟随强度 0..1（1 = 完全按滞后位姿走）
   followRotate: boolean;  // 是否连源部件的旋转滞后一起跟
+  // 弹簧段（PixelBreath 引入，2026-11-30）：追随段的物理版——滞后
+  // 位姿不再取「源部件 delay 秒前的位姿」，而是取一根阻尼弹簧追赶
+  // 源部件位姿的输出：有过冲、有余震，软硬由 springSoft 一键定。
+  // 弹簧按整圈循环稳态预解（springSteadyPoses）：对一圈源位姿样本
+  // 反复积分到首尾状态衔接，落成「帧 → 弹簧位姿」查表，求值仍是
+  // 纯函数——有状态模拟由此进得了逐帧纯函数的动态模式库。与追随
+  // 段同开时弹簧接管（编辑器与 convert 同一口径），增量仍走锚定版
+  // followAnchoredDeltaAt（插头锚死、远端滞后）。
+  springEnabled: boolean;
+  springSource: string;   // 源部件服装槽键（slotKey）；空 = 未选源、不生效
+  springSoft: number;     // 柔软度 0..1（0 = 硬/快，1 = 软/慢；映射见 springPhysParams）
+  springDamp: number;     // 阻尼比显式值（>= 0 时用它；-1 = 按柔软度派生）
+  springAmount: number;   // 跟随强度 0..1（同 followAmount 口径）
+  springRotate: boolean;  // 是否连源部件的旋转弹簧一起跟
   // 发射段
   emitEnabled: boolean;
   emitMode: DynamicEmitMode; // out = 向外发射（一直以来的行为）；gather = 汇聚（蓄力/虹流：粒子在外围出生、反向飞向部件）
@@ -211,6 +225,25 @@ export interface DynamicPatternParams {
   hostFxHz: number;      // 速率（次/秒：闪刷脉冲/显隐·瓦解·爬升的周期进度）
   hostFxSlicePx: number; // 切片行带横移峰值（px，仅 slice）
   hostFxPhase: number;   // 相位（周期数 0..1）
+  // 眨眼段（PixelBreath 引入，2026-11-30）：不需要闭眼图——在眼睛
+  // 选区内按眨眼周期逐帧合成闭眼：肤色/睫毛色/眼白/虹膜全部从原
+  // 图选区与眼下脸颊推断（blink-fx.ts），眼睑自上而下逐列盖下、
+  // 边界行落睫毛色；睁眼时虹膜可按确定性周期在眼白内平移 1px
+  // （眼神）。纯函数 (像素, 选区, t, 种子)；多实例只取第一个启用
+  // （与宿主后处理同列）。选区口径与发光段同源（取色/手标/标记）。
+  // 本段只在编辑器生效，导出运行时包时 convert 给出未进包警告
+  // （与转面/蒙皮快照同界，运行时片元侧暂无选区合成通道）。
+  blinkEnabled: boolean;
+  blinkPeriodSec: number; // 眨眼周期（秒/次，含周期抖动，见 blink-fx）
+  blinkCloseSec: number;  // 一次眨眼时长（秒：闭 + 停 + 开）
+  blinkStyle: 'normal' | 'slow' | 'double' | 'sleepy'; // 慢眨/连眨/困倦（基线半闭）
+  blinkGlanceEnabled: boolean; // 眼神开关（睁眼时虹膜周期性平移）
+  blinkGlanceSec: number; // 眼神切换间隔（秒）
+  blinkMaskSource: GlowMaskSource; // 选区来源：取色 / 手动标记 / 精灵选区标记
+  blinkMarkName: string;  // blinkMaskSource='mark' 时引用的精灵选区标记名
+  blinkPick: string;      // 取色选区：目标颜色（#rrggbb）
+  blinkTolerance: number; // 取色容差 0..1（RGB 距离归一化；0 = 精确同色）
+  blinkMask?: GlowMaskData; // 手动标记选区：位打包掩码（行优先，1 = 选中）
 }
 
 /** 追随段的位姿（弧度 + px；空间由调用方定：编辑器画布系/运行时系，
@@ -271,6 +304,80 @@ export function followAnchoredDeltaAt(
   return { dx: 0, dy: 0, da, ds };
 }
 
+/** 弹簧物理参数（PixelBreath phys_params 的映射，逐字对齐）：
+ * 柔软度 soft ∈ [0,1] → 固有频率 f0 = 3.2·exp(−1.52·soft) Hz
+ * （硬 3.2Hz → 软 0.7Hz）、阻尼比 ζ = 0.70 − 0.45·soft（硬 0.70
+ * 几乎不过冲 → 软 0.25 明显余震）；damp >= 0 时 ζ 用 damp 显式值
+ * （夹到 [0.02, 1.5]）。 */
+export function springPhysParams(soft: number, damp: number): { f0: number; zeta: number } {
+  const s = Math.max(0, Math.min(1, soft));
+  const f0 = 3.2 * Math.exp(-1.52 * s);
+  const zeta = damp >= 0
+    ? Math.max(0.02, Math.min(1.5, damp))
+    : Math.max(0.08, 0.7 - 0.45 * s);
+  return { f0, zeta };
+}
+
+/** 循环稳态弹簧（PixelBreath spring_follow 的预解法）：给定一圈
+ * （N 帧）的源部件位姿样本，求一根阻尼弹簧追赶该位姿的周期稳态
+ * 输出——把样本圈反复积分（半隐式 Euler，刚度大时子步细分），
+ * 直到圈末状态与圈初状态衔接（位置/速度回绕差 < 1e-4），输出即
+ * 「帧 → 弹簧位姿（滞后位姿）」查表。x/y 两通道独立同参；角度通
+ * 道先逐帧解卷（相邻差归一到 [−π, π] 累加）再积分，输出不回卷
+ * （消费端 followAnchoredDeltaAt 自行归一角度差）。源静止时弹簧
+ * 恒等跟随、增量为零。编辑器实时落点与 convert 烘焙共用本函数，
+ * 同输入必同输出。 */
+export function springSteadyPoses(
+  samples: FollowPose[],
+  fps: number,
+  soft: number,
+  damp: number,
+): FollowPose[] {
+  const n = samples.length;
+  if (n === 0) return [];
+  if (n === 1) return [{ ...samples[0] }];
+  const { f0, zeta } = springPhysParams(soft, damp);
+  const w = 2 * Math.PI * f0;
+  const dt = 1 / Math.max(1, fps);
+  const sub = Math.min(8, Math.max(1, Math.ceil((w * dt) / 0.08)));
+  const sdt = dt / sub;
+  // 三通道目标：x、y、解卷后的 a
+  const tx = new Float64Array(n), ty = new Float64Array(n), ta = new Float64Array(n);
+  let unwrapped = samples[0].a;
+  for (let i = 0; i < n; i++) {
+    if (i > 0) {
+      const d = samples[i].a - samples[i - 1].a;
+      unwrapped += Math.atan2(Math.sin(d), Math.cos(d));
+    }
+    tx[i] = samples[i].x; ty[i] = samples[i].y; ta[i] = unwrapped;
+  }
+  const out = samples.map((s) => ({ ...s }));
+  // 通道状态：位置/速度；从第一帧目标处静止起步，靠多圈迭代收敛到稳态
+  const pos = [tx[0], ty[0], ta[0]];
+  const vel = [0, 0, 0];
+  const targets = [tx, ty, ta];
+  const w2 = w * w, c = 2 * zeta * w;
+  for (let iter = 0; iter < 120; iter++) {
+    const startPos = [...pos], startVel = [...vel];
+    for (let i = 0; i < n; i++) {
+      for (let ch = 0; ch < 3; ch++) {
+        const goal = targets[ch][i];
+        for (let s = 0; s < sub; s++) {
+          vel[ch] += (w2 * (goal - pos[ch]) - c * vel[ch]) * sdt;
+          pos[ch] += vel[ch] * sdt;
+        }
+      }
+      out[i].x = pos[0]; out[i].y = pos[1]; out[i].a = pos[2];
+    }
+    let wrap = 0;
+    for (let ch = 0; ch < 3; ch++) {
+      wrap = Math.max(wrap, Math.abs(pos[ch] - startPos[ch]), Math.abs(vel[ch] - startVel[ch]));
+    }
+    if (wrap < 1e-4) break;
+  }
+  return out;
+}
+
 /** 发光选区来源：color = 按像素颜色取色；marked = 手动标记的像素掩码 */
 export type GlowMaskSource = 'color' | 'marked' | 'mark';
 export type DynamicEmitMode = 'out' | 'gather';
@@ -321,6 +428,7 @@ export function defaultDynamicParams(): DynamicPatternParams {
     arcMode: 'arc', arcGrowHz: 0, arcTarget: '', arcOriginMark: '', arcDetail: 0,
     arcGlyphSpinDeg: 12, arcFlowHz: 0.6, arcTilt: 0.35, arcFanDeg: 70,
     followEnabled: false, followSource: '', followDelaySec: 0.12, followAmount: 0.7, followRotate: true,
+    springEnabled: false, springSource: '', springSoft: 0.55, springDamp: -1, springAmount: 1, springRotate: true,
     emitEnabled: true, emitMode: 'out', gatherRadius: 14, source: 'contour', emitMark: '', rate: 12, linkToDeform: 0, speed: 6,
     directionDeg: 270, emitDirMark: '', spreadDeg: 60, layer: 'both', frontRatio: 0.35,
     life: 0.9, sizeStart: 3, sizeEnd: 8, rise: 12, buoy: 0, turbulence: 4,
@@ -346,6 +454,9 @@ export function defaultDynamicParams(): DynamicPatternParams {
     glowStarReach: 1.2, glowFlameReach: 1.8, glowAngleDeg: 270, glowAngleSpace: 'world',
     hostFxEnabled: false, hostFxMode: 'none', hostFxColor: '#7a4fd0',
     hostFxStrength: 0.8, hostFxHz: 1, hostFxSlicePx: 3, hostFxPhase: 0,
+    blinkEnabled: false, blinkPeriodSec: 3.8, blinkCloseSec: 0.24, blinkStyle: 'normal',
+    blinkGlanceEnabled: true, blinkGlanceSec: 2.4,
+    blinkMaskSource: 'color', blinkMarkName: '', blinkPick: '#ffffff', blinkTolerance: 0.35, blinkMask: undefined,
   };
 }
 
@@ -366,6 +477,21 @@ export function normalizeDynamicParams(p: DynamicPatternParams): DynamicPatternP
     ? ((out.glowAngleDeg % 360) + 360) % 360 : 270;
   if (out.glowAngleSpace !== 'sprite') out.glowAngleSpace = 'world';
   if (typeof out.followSource !== 'string') out.followSource = '';
+  out.springEnabled = out.springEnabled === true;
+  if (typeof out.springSource !== 'string') out.springSource = '';
+  out.springSoft = Number.isFinite(out.springSoft) ? Math.max(0, Math.min(1, out.springSoft)) : 0.55;
+  out.springDamp = Number.isFinite(out.springDamp) ? Math.max(-1, Math.min(1.5, out.springDamp)) : -1;
+  out.springAmount = Number.isFinite(out.springAmount) ? Math.max(0, Math.min(1, out.springAmount)) : 1;
+  out.springRotate = out.springRotate !== false;
+  out.blinkEnabled = out.blinkEnabled === true;
+  out.blinkPeriodSec = Number.isFinite(out.blinkPeriodSec) ? Math.max(0.5, Math.min(12, out.blinkPeriodSec)) : 3.8;
+  out.blinkCloseSec = Number.isFinite(out.blinkCloseSec) ? Math.max(0.08, Math.min(1.2, out.blinkCloseSec)) : 0.24;
+  if (!['normal', 'slow', 'double', 'sleepy'].includes(out.blinkStyle)) out.blinkStyle = 'normal';
+  out.blinkGlanceEnabled = out.blinkGlanceEnabled !== false;
+  out.blinkGlanceSec = Number.isFinite(out.blinkGlanceSec) ? Math.max(0.4, Math.min(10, out.blinkGlanceSec)) : 2.4;
+  if (!['color', 'marked', 'mark'].includes(out.blinkMaskSource)) out.blinkMaskSource = 'color';
+  if (typeof out.blinkMarkName !== 'string') out.blinkMarkName = '';
+  out.blinkTolerance = Number.isFinite(out.blinkTolerance) ? Math.max(0, Math.min(1, out.blinkTolerance)) : 0.35;
   if (out.emitMode !== 'gather') out.emitMode = 'out';
   out.gatherRadius = Number.isFinite(out.gatherRadius) ? Math.max(0, Math.min(64, out.gatherRadius)) : 14;
   if (!['dot', 'star', 'diamond', 'line', 'puff', 'shard', 'chunk'].includes(out.particleShape)) out.particleShape = 'dot';
@@ -1868,6 +1994,9 @@ export const DYNAMIC_PARAM_DEFS: DynamicParamDef[] = [
   { key: 'arcFanDeg', label: '扇面张角（度）', section: '弧线', min: 10, max: 300, step: 5 },
   { key: 'followDelaySec', label: '追随延迟（秒）', section: '形变', min: 0, max: 1, step: 0.01 },
   { key: 'followAmount', label: '追随强度', section: '形变', min: 0, max: 1, step: 0.05 },
+  { key: 'springSoft', label: '弹簧柔软度（0=硬 1=软）', section: '形变', min: 0, max: 1, step: 0.05 },
+  { key: 'springDamp', label: '弹簧阻尼（-1=按柔软度自动）', section: '形变', min: -1, max: 1, step: 0.05 },
+  { key: 'springAmount', label: '弹簧强度', section: '形变', min: 0, max: 1, step: 0.05 },
   { key: 'rate', label: '发射率（个/秒）', section: '发射', min: 0, max: 60, step: 1 },
   { key: 'linkToDeform', label: '发射随形变调制', section: '发射', min: 0, max: 1, step: 0.05 },
   { key: 'speed', label: '初速（px/秒）', section: '发射', min: 0, max: 40, step: 0.5 },
@@ -1931,4 +2060,8 @@ export const DYNAMIC_PARAM_DEFS: DynamicParamDef[] = [
   { key: 'hostFxHz', label: '速率（次/秒）', section: '本体', min: 0, max: 4, step: 0.05 },
   { key: 'hostFxSlicePx', label: '切片位移（px）', section: '本体', min: 0, max: 8, step: 0.5 },
   { key: 'hostFxPhase', label: '相位', section: '本体', min: 0, max: 1, step: 0.01 },
+  { key: 'blinkPeriodSec', label: '眨眼周期（秒/次）', section: '本体', min: 0.5, max: 12, step: 0.1 },
+  { key: 'blinkCloseSec', label: '眨眼时长（秒）', section: '本体', min: 0.08, max: 1.2, step: 0.02 },
+  { key: 'blinkGlanceSec', label: '眼神切换间隔（秒）', section: '本体', min: 0.4, max: 10, step: 0.2 },
+  { key: 'blinkTolerance', label: '眼睛取色容差（0=精确同色）', section: '本体', min: 0, max: 0.6, step: 0.01 },
 ];

@@ -185,6 +185,8 @@ export function useCanvasState() {
   const maskNodeId = useEditorStore((s) => s.maskNodeId);
   const refWizardOpen = useEditorStore((s) => s.refWizardOpen);
   const magicWandTolerance = useEditorStore((s) => s.magicWandTolerance);
+  const magicWandMode = useEditorStore((s) => s.magicWandMode);
+  const magicWandRange = useEditorStore((s) => s.magicWandRange);
   const spriteEditSpriteId = useEditorStore((s) => s.spriteEditSpriteId);
   const spriteEditModifiers = useEditorStore((s) => s.spriteEditModifiers);
   const brushStyle = useEditorStore((s) => s.brushStyle);
@@ -568,7 +570,7 @@ export function useCanvasState() {
     showPuppetSkeleton, activePuppetSkeletonId, selectedNodeId,
     referenceImageUrl, referenceImageOpacity, referenceImageVisible, maskNodeId,
     refWizardOpen,
-    magicWandTolerance, spriteEditSpriteId, spriteEditModifiers,
+    magicWandTolerance, magicWandMode, magicWandRange, spriteEditSpriteId, spriteEditModifiers,
     brushStyle, brushStyleParams, compositingMode, styleAspects, strokeDrivers, editorStore,
     // Derived
     selectedPart,

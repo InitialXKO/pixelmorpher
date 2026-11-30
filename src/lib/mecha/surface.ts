@@ -36,7 +36,7 @@ function graphFor(choice: SurfaceChoice) {
   const t = PATTERN_TEMPLATES.find((x) => x.id === choice.template);
   if (!t) return null;
   g = instantiatePattern(t);
-  if (choice.params) for (const [k, v] of Object.entries(choice.params)) g.params[k] = v;
+  if (choice.params) { const gp = g.params ?? (g.params = {}); for (const [k, v] of Object.entries(choice.params)) gp[k] = v; }
   if (graphHasRefs(g)) g = expandSurfaceGraph(g, subgraphLibraryOf(PATTERN_TEMPLATES)).graph;
   graphCache.set(key, g);
   return g;

@@ -177,6 +177,7 @@ export default function PixelCanvas() {
               s.frameRate, s.globalModifiers, s.animationVariables, undefined,
               geometryDirectionFromToggle(useEditorStore.getState().nodeTurn3D),
               onionQuality,
+              useProjectStore.getState().totalFrames,
             );
           } catch { /* 单个角色渲染失败不影响其它 */ }
         }
@@ -312,7 +313,8 @@ export default function PixelCanvas() {
                 canvasWidth: s.canvasWidth, canvasHeight: s.canvasHeight,
                 frameRate: s.frameRate,
               })
-            : undefined);
+            : undefined,
+          useProjectStore.getState().totalFrames);
       } finally {
         endPickFrame();
       }

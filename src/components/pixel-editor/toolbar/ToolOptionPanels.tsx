@@ -23,19 +23,55 @@ import { newMarkId, uniqueMarkName, normalizeSpriteMarks } from '@/lib/sprite-ma
 export function MagicWandControls() {
   const magicWandTolerance = useEditorStore((s) => s.magicWandTolerance);
   const setMagicWandTolerance = useEditorStore((s) => s.setMagicWandTolerance);
+  const magicWandMode = useEditorStore((s) => s.magicWandMode);
+  const setMagicWandMode = useEditorStore((s) => s.setMagicWandMode);
+  const magicWandRange = useEditorStore((s) => s.magicWandRange);
+  const setMagicWandRange = useEditorStore((s) => s.setMagicWandRange);
 
   return (
     <div className="flex items-center gap-1.5 mx-1 shrink-0">
-      <span className="text-[10px] text-gray-500 uppercase tracking-wide">容差</span>
-      <Slider
-        className="w-16"
-        value={[magicWandTolerance]}
-        min={0}
-        max={255}
-        step={1}
-        onValueChange={([v]) => setMagicWandTolerance(v)}
-      />
-      <span className="text-[10px] text-gray-400 w-6">{magicWandTolerance}</span>
+      <div className="flex rounded border border-[#2a2a4a] overflow-hidden" title="经典 = 按 RGB 容差漫水一种颜色；智能 = 按色阶一次选下整个部件（不越描边、描边按多数决归属、包围小斑点一并吞入）">
+        <button
+          className={`px-1.5 h-5 text-[10px] ${magicWandMode === 'classic' ? 'bg-cyan-900 text-cyan-200' : 'text-gray-400'}`}
+          onClick={() => setMagicWandMode('classic')}
+        >
+          经典
+        </button>
+        <button
+          className={`px-1.5 h-5 text-[10px] ${magicWandMode === 'smart' ? 'bg-cyan-900 text-cyan-200' : 'text-gray-400'}`}
+          onClick={() => setMagicWandMode('smart')}
+        >
+          智能
+        </button>
+      </div>
+      {magicWandMode === 'smart' ? (
+        <>
+          <span className="text-[10px] text-gray-500 uppercase tracking-wide" title="色阶合并范围：1 = 精确同色，5 = 高光到阴影整条色阶都算一个部件">范围</span>
+          <Slider
+            className="w-16"
+            value={[magicWandRange]}
+            min={1}
+            max={5}
+            step={1}
+            onValueChange={([v]) => setMagicWandRange(v)}
+          />
+          <span className="text-[10px] text-gray-400 w-6">{magicWandRange}</span>
+          <span className="text-[9px] text-gray-600">1 = 精确同色，越大跨色越多</span>
+        </>
+      ) : (
+        <>
+          <span className="text-[10px] text-gray-500 uppercase tracking-wide">容差</span>
+          <Slider
+            className="w-16"
+            value={[magicWandTolerance]}
+            min={0}
+            max={255}
+            step={1}
+            onValueChange={([v]) => setMagicWandTolerance(v)}
+          />
+          <span className="text-[10px] text-gray-400 w-6">{magicWandTolerance}</span>
+        </>
+      )}
     </div>
   );
 }
