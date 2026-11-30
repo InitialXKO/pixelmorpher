@@ -97,7 +97,7 @@ export interface MechaGenDef {
   scheme?: import('./mecha/parts').MechaSchemeName;
   profile?: 'spider' | 'quad';
   hullKind?: 'walker' | 'hauler';
-  weaponKind?: import('./mecha/gear').WeaponKind;
+  weaponKind?: import('./mecha/gear').WeaponKind | 'podOpen';
   /** 着色条目引用（'id@版本'）：着色是独立模式，机甲条目钉版引用 */
   finish?: string;
   /** 面部条目引用（'id@版本'）：面部模式组合，仅 gen 'head' 消费，展开为头部覆盖打底 */

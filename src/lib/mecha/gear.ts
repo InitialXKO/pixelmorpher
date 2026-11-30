@@ -438,7 +438,7 @@ export type WeaponKind = 'cannon' | 'pod' | 'rifle' | 'podPylon';
  *  renderWeapon 只做解释（步序 × 尺寸系数落笔）。坐标语义：x 沿长向、
  *  y 沿厚向，落笔时 x·ux / y·uy；原点语义见各 kind 注释 */
 type WeaponBlockKind = 'disc' | 'plate' | 'frame';
-type WeaponRole = 'armor' | 'armor2' | 'accent' | 'mark' | 'steel';
+type WeaponRole = 'armor' | 'armor2' | 'accent' | 'mark' | 'steel' | 'frame';
 type WeaponStep =
   | { t: 'disc'; kind: WeaponBlockKind; x: number; y: number; r: number; role?: WeaponRole }
   | { t: 'ball'; x: number; y: number; r: number; role?: WeaponRole }
