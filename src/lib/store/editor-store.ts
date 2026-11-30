@@ -255,7 +255,7 @@ interface EditorStore extends EditorState {
   refAssemblyTarget: RefAssemblyTarget | null;
   setRefAssemblyTarget: (t: RefAssemblyTarget | null) => void;
   // 左栏页签
-  setLeftPanelTab: (t: 'assets' | 'clips' | 'strokes' | 'canvas' | 'global' | 'dcc') => void;
+  setLeftPanelTab: (t: 'assets' | 'clips' | 'strokes' | 'canvas' | 'global' | 'dcc' | 'singleAnim') => void;
 }
 
 const defaultEditor: EditorState = {

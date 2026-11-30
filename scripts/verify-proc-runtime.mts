@@ -712,6 +712,42 @@ function makeNode(id: string, name: string, slotKey: string | null, parentId?: s
   check('O3 逐集 __sprite 同步带上', sp?.['cloak']?.w === 5);
 }
 
+// ---------- SA) 单图动画进包（角色局部整图运动） ----------
+{
+  const { buildRuntimeHtml } = await import('../src/lib/proc-runtime/runtime-template');
+  const { pxToSub } = await import('../src/lib/unified-types');
+  const grid5: (string | null)[][] = Array.from({ length: 5 }, () => Array(5).fill('#4477cc'));
+  const frame1 = { width: 5, height: 5, data: grid5.map((r) => [...r]), plug: { x: pxToSub(2), y: pxToSub(4) } };
+  const frame2 = { width: 5, height: 5, data: grid5.map((r) => [...r]), plug: { x: pxToSub(2), y: pxToSub(4) } };
+  const baseSprite = {
+    width: 5, height: 5, data: grid5, plug: { x: pxToSub(2), y: pxToSub(4) },
+    singleAnim: {
+      config: { frames: 3, fps: 10, breathAmp: 1, swayAmp: 1, windAmp: 0, parts: [], eyeMarkName: '', blinkPeriodSec: 3.8, blinkStyle: 'normal' },
+      frameSpriteIds: ['saf1', 'saf2'],
+    },
+  };
+  const capePiece = createDefaultCostumePiece('cape');
+  (capePiece.sprites as Record<number, unknown>)[2] = baseSprite;
+  const ch = {
+    id: 'chSA', name: '单图局部',
+    nodes: { cape: makeNode('cape', '斗篷', 'cape') },
+    rootNodeIds: ['cape'],
+    sprites: { saf1: frame1, saf2: frame2 },
+    costumeSets: [{ id: 'set1', name: '默认', pieces: { cape: capePiece } }],
+    activeCostumeSetId: 'set1',
+    variants: {},
+  } as unknown as Character;
+  const pkg = convertCharacterToRuntimePackage(ch);
+  const cape = pkg.parts.find((p) => p.key === 'cape');
+  check('SA1 单图动画进包（fps + 其余帧）', cape?.singleAnim?.fps === 10 && cape?.singleAnim?.frames.length === 2 && cape?.singleAnim?.frames[0]?.w === 5);
+  const html = buildRuntimeHtml(pkg);
+  check('SA2 模板含单图动画选帧路径', html.includes('sanimFrames') && html.includes('part.singleAnim'));
+  // 帧精灵缺失 → 整段不进包（不带残缺帧序列）
+  const chBroken = { ...ch, sprites: { saf1: frame1 } } as unknown as Character;
+  const pkgBroken = convertCharacterToRuntimePackage(chBroken);
+  check('SA3 帧缺失时 singleAnim 不进包', pkgBroken.parts.find((p) => p.key === 'cape')?.singleAnim === undefined);
+}
+
 // ---------- P) 节点蓝图进包：变换通道按行为口径（单独/与行为图求和/像素图跳过/修改器生成图） ----------
 {
   const pendulumGraph: BlueprintGraph = {

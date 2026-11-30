@@ -357,6 +357,13 @@ export interface Sprite {
    * 为其余相位帧精灵（同几何、同插头口径）；step = 每帧对应的地面位移 px。
    * convert 进包为 part.drive，运行时按角色累计朝向位移选帧。 */
   drive?: { step: number; frameSpriteIds: string[] };
+  /** 单图动画（PixelBreath 范式引入）：本精灵为循环第 0 帧，
+   * frameSpriteIds 为烘焙出的其余帧精灵（同几何），config 为
+   * 烘焙配置（单一驱动 + region 标记弹簧群 + 眨眼）。消费：
+   * 独立精灵作背景元素/无交互 NPC 的帧动画资产；挂在角色节点
+   * 上时 convert 进包为 part.singleAnim，运行时按时间循环选帧
+   * （该局部整图运动、不拆节点）。 */
+  singleAnim?: { config: import('./single-image-anim').SingleAnimConfig; frameSpriteIds: string[] };
   folder?: string;               // Optional: 归档文件夹（路径式，如「方向/南」=出生方向）；无 = 未分方向
   origin?: { characterId: string; boneName?: string }; // Optional: 出生标签（烘焙时写入，复用不追加——Q1 定案）
   /** 分部件相机半宽（归一化单位），用于渲染时换算到全局尺度（可逆性：记录尺度差） */

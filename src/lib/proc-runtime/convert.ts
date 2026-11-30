@@ -168,6 +168,10 @@ export interface RuntimePart {
    * 其余相位帧（同 sprite 形状）；模板按角色累计朝向位移每 step px
    * 推进一帧（总帧数 = frames.length + 1，循环）。仅精灵部件携带。 */
   drive?: { step: number; frames: { w: number; h: number; plug: [number, number]; data: (string | null)[][] }[] };
+  /** 单图动画帧（PixelBreath 范式）：sprite 为第 0 帧，frames 为
+   * 烘焙出的其余帧（同 sprite 形状）；模板按时间以 fps 循环选帧
+   * （部件局部整图运动、不拆节点）。仅精灵部件携带。 */
+  singleAnim?: { fps: number; frames: { w: number; h: number; plug: [number, number]; data: (string | null)[][] }[] };
   /** 像素链（节点蓝图 screen 像素子图的迷你图）：模板逐帧以部件
    * 当前精灵网格为源求值、结果写回瓦片。仅精灵部件携带（参数化
    * 部件 v1 不带，convert 点名）。逐集换图不换链（链挂节点蓝图）。 */
@@ -1247,6 +1251,32 @@ export function convertCharacterToRuntimePackage(
         }
       }
     }
+    // 单图动画帧：基础精灵带 singleAnim 时把烘焙帧一并进包
+    let singleAnim: RuntimePart['singleAnim'];
+    {
+      const candPieces = [activeSet?.pieces[slotKey], ...character.costumeSets.map((cs) => cs.pieces[slotKey])];
+      const dirOrder: DirectionIndex[] = [rootDir as DirectionIndex, ...([2, 0, 6, 4, 1, 3, 5, 7] as DirectionIndex[]).filter((d) => d !== rootDir)];
+      outerS: for (const cp of candPieces) {
+        if (!cp) continue;
+        for (const dir of dirOrder) {
+          const r = resolvePieceSprite(cp, dir, character.slotVariants?.[slotKey], spriteTable, character.latitude ?? 0);
+          const sa = r.sprite?.singleAnim;
+          if (!sa || !sa.frameSpriteIds?.length) continue;
+          const frames: NonNullable<RuntimePart['singleAnim']>['frames'] = [];
+          let ok = true;
+          for (const fid of sa.frameSpriteIds) {
+            const fs = spriteTable[fid];
+            if (!fs) { ok = false; break; }
+            frames.push({
+              w: fs.width, h: fs.height,
+              plug: fs.plug ? [subToPx(fs.plug.x), subToPx(fs.plug.y)] : [fs.width / 2, fs.height / 2],
+              data: fs.data,
+            });
+          }
+          if (ok && frames.length) { singleAnim = { fps: Math.max(1, sa.config?.fps || 12), frames }; break outerS; }
+        }
+      }
+    }
     parts.push({
       key: slotKey,
       sortOrder: node.zIndex,
@@ -1258,6 +1288,7 @@ export function convertCharacterToRuntimePackage(
       spriteKind: true,
       sprite: sg,
       ...(drive ? { drive } : {}),
+      ...(singleAnim ? { singleAnim } : {}),
       dynamic: dyn,
       glow: glowEntryFor(character, slotKey, dyn, activeSet?.id, externalSprites, warnings),
     });
