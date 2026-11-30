@@ -3410,7 +3410,23 @@ export function generateRenderPlan(
         }
       }
     }
-    const effectiveSprite = blendedSprite ?? sprite;
+    let effectiveSprite = blendedSprite ?? sprite;
+    // 单图动画（部件局部整图运动）：按时间以 fps 循环选帧——与
+    // 运行时模板同一口径（fi = floor(t·fps) % 总帧数），保证编辑
+    // 器所见即导出所得。第 0 帧即本精灵；换帧只换像素与尺寸，
+    // 插头/标记仍走本精灵（帧精灵由烘焙器按同插头生成、标记是
+    // 本体语义）。帧精灵缺失时回落本精灵静图。
+    if (!blendedSprite && effectiveSprite?.singleAnim?.frameSpriteIds?.length && frameRate > 0) {
+      const sa = effectiveSprite.singleAnim;
+      const total = sa.frameSpriteIds.length + 1;
+      const fi = Math.floor((frame / frameRate) * (sa.config?.fps || 12)) % total;
+      if (fi > 0) {
+        const fs = spriteTable[sa.frameSpriteIds[fi - 1]];
+        if (fs?.data) {
+          effectiveSprite = { ...effectiveSprite, data: fs.data, width: fs.width, height: fs.height };
+        }
+      }
+    }
 
     // Determine rotation strategy
     const strategy: RotationStrategy = rotationStrategy;

@@ -56,6 +56,7 @@ export function MagicWandControls() {
             onValueChange={([v]) => setMagicWandRange(v)}
           />
           <span className="text-[10px] text-gray-400 w-6">{magicWandRange}</span>
+          <span className="text-[9px] text-gray-600">1 = 精确同色，越大跨色越多</span>
         </>
       ) : (
         <>

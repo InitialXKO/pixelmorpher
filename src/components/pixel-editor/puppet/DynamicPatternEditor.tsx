@@ -31,6 +31,7 @@ import {
 } from '@/lib/library-entries';
 import { expandDynamicEntry } from '@/lib/dynamic-expand';
 import { blinkMaskCells } from '@/lib/blink-fx';
+import { useEditorStore } from '@/lib/store/editor-store';
 import PatternLibraryPanel from './PatternLibraryPanel';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -75,6 +76,7 @@ export default function DynamicPatternEditor({
    *  挂载方按当前服装集解析传入，缺省按本列表顺序自算 */
   glowRankById?: ReadonlyMap<string, number>;
 }) {
+  const previewQuality = useEditorStore((s) => s.previewQuality);
   const [userTemplates, setUserTemplates] = useState<DynamicPatternTemplate[]>(() => loadUserDynamicPatterns());
   const allTemplates = [...DYNAMIC_PATTERN_TEMPLATES, ...userTemplates];
   // 模式库条目（统一条目模型）：应用条目 = 钉版本引用 + 展开快照
@@ -425,11 +427,13 @@ export default function DynamicPatternEditor({
                 </div>
               )}
               {section === '形变' && (
+                <>
                 <div className="flex items-center gap-1.5">
                   <label className="flex items-center gap-1 text-[9px] text-gray-500 w-24 shrink-0" title="阻尼弹簧追赶源部件位姿：比追随段多了过冲与余震（头发/裙摆/呆毛的弹性）。按整圈循环稳态预解成查表，求值仍是纯函数。与追随段同开时弹簧接管">
                     <input type="checkbox" checked={np(inst).springEnabled} onChange={(e) => patchParam(inst.id, 'springEnabled', e.target.checked)} />
-                    弹簧源部件
+                    弹簧跟随
                   </label>
+                  <span className="text-[9px] text-gray-600 shrink-0">源部件</span>
                   {followSourceOptions ? (
                     <select
                       value={np(inst).springSource}
@@ -455,6 +459,10 @@ export default function DynamicPatternEditor({
                     连旋转
                   </label>
                 </div>
+                {np(inst).springEnabled && !np(inst).springSource && (
+                  <p className="text-[9px] text-amber-400/90">未选源部件：弹簧不会生效——源部件不动，本部件就没有可追赶的运动。</p>
+                )}
+                </>
               )}
               {section === '发射' && (
                 <div className="flex items-center gap-1.5">
@@ -695,6 +703,12 @@ export default function DynamicPatternEditor({
                     </span>
                   )}
                 </div>
+              )}
+              {section === '本体' && np(inst).blinkEnabled && (
+                <p className="text-[9px] text-gray-600">眨眼仅在编辑器预览生效：导出的运行时包暂不含眨眼，导出时会给出未进包警告。</p>
+              )}
+              {section === '本体' && np(inst).blinkEnabled && previewQuality === 'low' && (
+                <p className="text-[9px] text-amber-400/90">当前预览质量为「低」，画布上不显示眨眼——把预览质量调高后可见。</p>
               )}
               {section === '发光' && glowOverflowOf(inst) && (
                 <div className="flex items-center gap-1.5">
@@ -964,6 +978,7 @@ function GlowSelectionPanel({
   };
 
   const markedCount = overlay && marked ? overlay.reduce((a, b) => a + b, 0) : 0;
+  const selectedCount = overlay ? overlay.reduce((a, b) => a + b, 0) : 0;
 
   return (
     <div className="rounded border border-[#1e1e3a] p-1.5 space-y-1">
@@ -1044,6 +1059,9 @@ function GlowSelectionPanel({
           <p className="text-[9px] text-gray-600">
             {marked ? fields.hintMarked : fields.hintPick}
           </p>
+          {overlay && selectedCount === 0 && (
+            <p className="text-[9px] text-amber-400/90">当前选区为空，这个效果不会作用到任何像素——检查目标色、容差或标记名是否对得上这张图。</p>
+          )}
         </>
       ) : (
         <p className="text-[9px] text-gray-600">当前服装槽没有可用的代表图 — 先给这个服装槽配上精灵或参数化外观，才能取色/标记。</p>

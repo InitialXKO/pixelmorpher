@@ -1044,6 +1044,20 @@ export const lassoHandler: ToolHandler = {
 // Magic Wand Handler
 // ---------------------------------------------------------------------------
 
+/** 智能魔棒色阶表缓存：备表是整图 OKLab 转换 + 色阶聚类，大图上
+ * 每次点击现备有可感延迟；同一精灵连点多处是魔棒的常态工作流，
+ * 按网格引用缓存——编辑提交都整体换新数组（setSpritePixels），
+ * 引用不变即内容不变，引用一变缓存自然失效。 */
+const smartWandPrepCache = new WeakMap<object, ReturnType<typeof smartWandPrepare>>();
+function smartWandPrepFor(grid: import('@/lib/unified-types').PixelGrid) {
+  let prep = smartWandPrepCache.get(grid);
+  if (!prep) {
+    prep = smartWandPrepare(grid);
+    smartWandPrepCache.set(grid, prep);
+  }
+  return prep;
+}
+
 /** 智能魔棒选区写入：对精灵整图备色阶表，按点击与范围级别取选区，
  * 逐格经 toKey 映射写进 selectionMaskRef（ctrl = 减选，与经典漫水
  * 同语义）。返回是否取到选区。经典模式不走这里。 */
@@ -1054,7 +1068,7 @@ function smartWandIntoSelection(
   ctrlHeld: boolean,
   toKey: (lx: number, ly: number) => string,
 ): boolean {
-  const prep = smartWandPrepare(sprite.data);
+  const prep = smartWandPrepFor(sprite.data);
   const cells = smartWandRegion(prep, start.lx, start.ly, s.magicWandRange ?? 3);
   for (const [cx, cy] of cells) {
     const key = toKey(cx, cy);

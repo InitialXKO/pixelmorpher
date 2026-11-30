@@ -7,7 +7,7 @@
 // 精灵挂在角色节点上时，convert 进包由运行时按时间选帧（局部
 // 整图运动、不拆该局部）。
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Square, Wand2 } from 'lucide-react';
+import { Pencil, Play, Square, Wand2 } from 'lucide-react';
 import { useProjectStore, useEditorStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -49,9 +49,19 @@ export default function SingleImageAnimPanel() {
   const setSpritePixels = useProjectStore((s) => s.setSpritePixels);
   const editorSelectedId = useEditorStore((s) => s.selectedSpriteId);
 
+  // 帧精灵是烘焙产物、不是烘焙目标：不进目标列表（资产库里另有
+  // 文件夹归组，见 bake）。
+  const frameSpriteIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const sp of Object.values(spritesMap)) {
+      sp?.singleAnim?.frameSpriteIds?.forEach((id) => set.add(id));
+    }
+    return set;
+  }, [spritesMap]);
   const sprites = useMemo(
-    () => Object.values(spritesMap).filter((sp): sp is Sprite => !!sp && typeof sp === 'object' && !!sp.data),
-    [spritesMap],
+    () => Object.values(spritesMap).filter((sp): sp is Sprite =>
+      !!sp && typeof sp === 'object' && !!sp.data && !(sp.id && frameSpriteIds.has(sp.id))),
+    [spritesMap, frameSpriteIds],
   );
   const [targetId, setTargetId] = useState<string | null>(null);
   const sprite = useMemo(() => {
@@ -65,10 +75,22 @@ export default function SingleImageAnimPanel() {
   const [playing, setPlaying] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // 切换目标精灵：配置从其 singleAnim 读回（无则缺省）
+  // 未烘焙的参数草稿按精灵保留：切走再切回不丢手调（烘焙后草稿
+  // 与已存配置一致，清掉即可）。cfgRef 供切换 effect 读最新值。
+  const draftsRef = useRef(new Map<string, SingleAnimConfig>());
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+  const prevSpriteIdRef = useRef<string | null>(null);
+
+  // 切换目标精灵：先存旧目标草稿，再读新目标草稿（无则其
+  // singleAnim 配置，再无则缺省）
   useEffect(() => {
     if (!sprite) return;
-    setCfg(sprite.singleAnim?.config ?? defaultSingleAnimConfig());
+    const prevId = prevSpriteIdRef.current;
+    if (prevId && prevId !== sprite.id) draftsRef.current.set(prevId, cfgRef.current);
+    prevSpriteIdRef.current = sprite.id ?? null;
+    const draft = sprite.id ? draftsRef.current.get(sprite.id) : undefined;
+    setCfg(draft ?? sprite.singleAnim?.config ?? defaultSingleAnimConfig());
     setPreview(null);
     setPlaying(false);
     setStatus(sprite.singleAnim
@@ -76,6 +98,16 @@ export default function SingleImageAnimPanel() {
       : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sprite?.id]);
+
+  // 直达画标记：进这张精灵的编辑态并切到标记工具涂画模式，
+  // 省掉用户自己找入口（部件行的数据来源就是 region 标记）。
+  const goPaintMarks = () => {
+    if (!sprite?.id) return;
+    const es = useEditorStore.getState();
+    es.enterSpriteEditMode(sprite.id);
+    es.setTool('mark');
+    es.setMarkToolMode('paint');
+  };
 
   const regionMarks = useMemo(
     () => (sprite?.marks ?? []).filter((m) => m.kind === 'region'),
@@ -130,10 +162,15 @@ export default function SingleImageAnimPanel() {
     for (let i = 1; i < frames.length; i++) {
       const s = addSprite(`${baseName}·单图帧${i}`, sprite.width, sprite.height, {});
       setSpritePixels(s.id!, frames[i]);
-      if (sprite.plug) updateSprite(s.id!, { plug: sprite.plug });
+      // 帧精灵归进专属文件夹，资产库里成组收纳、不与普通精灵混排
+      updateSprite(s.id!, {
+        folder: `${baseName}·单图帧`,
+        ...(sprite.plug ? { plug: sprite.plug } : {}),
+      });
       ids.push(s.id!);
     }
     updateSprite(sprite.id, { singleAnim: { config: normalized, frameSpriteIds: ids } });
+    if (sprite.id) draftsRef.current.delete(sprite.id);
     setPreview(frames);
     setPlaying(true);
     setStatus(
@@ -169,14 +206,24 @@ export default function SingleImageAnimPanel() {
         <Separator className="bg-[#2a2a4a]" />
 
         {regionMarks.length === 0 ? (
-          <div className="text-[11px] leading-relaxed text-amber-200/80 bg-amber-950/30 border border-amber-900/50 rounded p-2">
-            这张精灵还没有部件标记。用工具栏的标记工具（涂画/矩形）在这张图上画出
-            部件区域（如头发、裙摆、眼睛），每个区域一个 region 标记，这里就会出现
-            对应的部件行。没有标记时只有眨眼也无从谈起，烘焙出来将是静图。
+          <div className="text-[11px] leading-relaxed text-amber-200/80 bg-amber-950/30 border border-amber-900/50 rounded p-2 space-y-2">
+            <div>
+              这张精灵还没有部件标记。用工具栏的标记工具（涂画/矩形）在这张图上画出
+              部件区域（如头发、裙摆、眼睛），每个区域一个 region 标记，这里就会出现
+              对应的部件行。没有标记时只有眨眼也无从谈起，烘焙出来将是静图。
+            </div>
+            <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={goPaintMarks}>
+              <Pencil className="size-3 mr-1" /> 去画标记
+            </Button>
           </div>
         ) : (
           <div className="space-y-2.5">
-            <div className="text-[11px] text-gray-400">部件（region 标记）</div>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-gray-400 flex-1">部件（region 标记）</span>
+              <Button size="sm" variant="ghost" className="h-5 px-1.5 text-[9px] text-cyan-300" onClick={goPaintMarks}>
+                <Pencil className="size-3 mr-1" /> 再画/改标记
+              </Button>
+            </div>
             {partRows.map((p) => (
               <div key={p.markName} className="rounded border border-[#2a2a4a] p-2 space-y-1.5">
                 <div className="flex items-center gap-2">

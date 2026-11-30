@@ -4,7 +4,18 @@
 // 的滞后必须真实出现）、多部件覆盖位移叠加、眨眼只动眼睛选区、
 // 缺失标记如实报告、同输入同输出。
 import { bakeSingleImageFrames, defaultSingleAnimConfig, type SingleAnimConfig } from '../src/lib/single-image-anim';
-import type { PixelGrid, Sprite, SpriteMark } from '../src/lib/unified-types';
+import {
+  createDefaultCharacter,
+  createDefaultCostumePiece,
+  createDefaultNode,
+  pxToSub,
+  type Character,
+  type DirectionIndex,
+  type PixelGrid,
+  type Sprite,
+  type SpriteMark,
+} from '../src/lib/unified-types';
+import { generateRenderPlan } from '../src/lib/unified-render';
 
 let pass = 0;
 let fail = 0;
@@ -118,6 +129,54 @@ const baseCfg = (): SingleAnimConfig => ({
     }
     return true;
   }));
+}
+
+// ---- 编辑器画布播帧：角色局部的 singleAnim 在 generateRenderPlan
+// 里按时间选帧（与运行时同一口径），帧缺失回落静图 ----
+{
+  const solid = (c: string): PixelGrid =>
+    Array.from({ length: 4 }, () => Array(4).fill(c)) as PixelGrid;
+  const mkSprite = (id: string, c: string): Sprite => ({
+    id, name: id, width: 4, height: 4, data: solid(c),
+    plug: { x: pxToSub(2), y: pxToSub(2) },
+  } as unknown as Sprite);
+  const base = mkSprite('saBase', '#aa0000');
+  base.singleAnim = {
+    config: { ...defaultSingleAnimConfig(), frames: 2, fps: 12 },
+    frameSpriteIds: ['saF1', 'saF2'],
+  };
+  const f1 = mkSprite('saF1', '#00aa00');
+  const f2 = mkSprite('saF2', '#0000aa');
+  const buildChar = (): Character => {
+    const ch = createDefaultCharacter('c', '单图播帧测试');
+    const root = ch.nodes[ch.rootNodeId]!;
+    root.transform.variantIndex = 6 as DirectionIndex;
+    const node = createDefaultNode('N', 'N');
+    (node as unknown as { parentId: string }).parentId = ch.rootNodeId;
+    const piece = createDefaultCostumePiece('slotN');
+    piece.sprites[6 as DirectionIndex] = base;
+    node.slot = piece;
+    ch.nodes['N'] = node;
+    root.children.push('N');
+    ch.costumeSets = [{ id: 'cs', name: '默认', pieces: { slotN: piece } } as unknown as Character['costumeSets'][number]];
+    ch.activeCostumeSetId = 'cs';
+    return ch;
+  };
+  const dataAt = (frame: number, globals: Record<string, Sprite>) => {
+    const plan = generateRenderPlan(
+      buildChar(), frame, 200, 200,
+      undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+      globals,
+    );
+    return plan.sortedInstructions.find((i) => i.nodeId === 'N')?.sprite.data;
+  };
+  const all = { saF1: f1, saF2: f2 };
+  check('编辑器播帧 帧0 = 本体图', eqGrid(dataAt(0, all)!, base.data));
+  check('编辑器播帧 帧1 = 帧精灵1', eqGrid(dataAt(1, all)!, f1.data));
+  check('编辑器播帧 帧2 = 帧精灵2', eqGrid(dataAt(2, all)!, f2.data));
+  check('编辑器播帧 帧3 回绕本体', eqGrid(dataAt(3, all)!, base.data));
+  check('编辑器播帧 帧精灵缺失回落静图', eqGrid(dataAt(2, { saF1: f1 })!, base.data));
 }
 
 console.log(`verify-single-image-anim: ${pass} passed, ${fail} failed`);
